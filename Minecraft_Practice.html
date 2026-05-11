@@ -1,0 +1,1932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minecraft Skill Practice</title>
+    <style>
+        body {
+            margin: 0; overflow: hidden; background-color: #87CEEB; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; user-select: none;
+        }
+
+        #game-canvas { width: 100vw; height: 100vh; display: block; }
+
+        #crosshair {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: white; font-size: 24px; font-weight: bold;
+            text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+            pointer-events: none; display: none; z-index: 10;
+        }
+
+        #hud {
+            position: absolute; top: 20px; left: 20px; color: white;
+            font-size: 20px; text-shadow: 2px 2px 0 #000;
+            pointer-events: none; display: none; z-index: 10;
+        }
+
+        .overlay-menu {
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            background-color: rgba(0, 0, 0, 0.85); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 20; color: white;
+        }
+
+        h1 { font-size: 48px; margin-bottom: 10px; text-shadow: 3px 3px 0 #555; }
+        p.instructions { font-size: 16px; margin-bottom: 30px; text-align: center; line-height: 1.5; color: #ddd; }
+
+        .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 600px; }
+        
+        .category-card {
+            background: rgba(255, 255, 255, 0.1); padding: 25px; border-radius: 10px;
+            text-align: center; cursor: pointer; border: 2px solid #555; transition: 0.2s;
+        }
+        .category-card:hover { background: rgba(255, 255, 255, 0.2); border-color: #fff; transform: translateY(-3px); }
+        .category-card h2 { margin: 0; font-size: 24px; color: #fff; text-shadow: 1px 1px 0 #000; }
+
+        .sub-menu { 
+            display: none; flex-direction: column; width: 300px; gap: 10px; 
+            max-height: 70vh; overflow-y: auto; padding-right: 10px;
+            pointer-events: auto;
+        }
+        .sub-menu::-webkit-scrollbar { width: 8px; }
+        .sub-menu::-webkit-scrollbar-track { background: rgba(0,0,0,0.3); border-radius: 4px; }
+        .sub-menu::-webkit-scrollbar-thumb { background: #555; border-radius: 4px; }
+        .sub-menu::-webkit-scrollbar-thumb:hover { background: #777; }
+        
+        .sub-menu h2 { text-align: center; margin-bottom: 15px; border-bottom: 2px solid #555; padding-bottom: 10px; }
+
+        button {
+            padding: 12px 15px; font-size: 16px; font-weight: bold; cursor: pointer;
+            background-color: #4CAF50; color: white; border: 2px solid #388E3C;
+            border-radius: 5px; transition: all 0.2s; box-shadow: 0 4px 0 #388E3C; width: 100%; margin-bottom: 5px;
+            flex-shrink: 0;
+        }
+        button:hover { background-color: #45a049; transform: translateY(2px); box-shadow: 0 2px 0 #388E3C; }
+        button:active { transform: translateY(4px); box-shadow: 0 0 0 #388E3C; }
+
+        .btn-back { background-color: #757575; border-color: #424242; box-shadow: 0 4px 0 #424242; margin-top: 15px;}
+        .btn-back:hover { background-color: #616161; box-shadow: 0 2px 0 #424242;}
+
+        #hotbar {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 4px; background: rgba(0, 0, 0, 0.5); padding: 5px;
+            border: 2px solid #555; z-index: 10;
+        }
+
+        .slot {
+            width: 50px; height: 50px; background: rgba(200, 200, 200, 0.3);
+            border: 2px solid #222; color: white; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; font-weight: bold; font-size: 10px; text-align: center;
+        }
+
+        .slot.active { border-color: #fff; background: rgba(255, 255, 255, 0.5); box-shadow: 0 0 10px #fff; }
+        .slot span { font-size: 14px; margin-bottom: 2px; color: #ffeb3b; }
+
+        #end-screen {
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            background-color: rgba(0, 0, 0, 0.8); display: none; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 30; color: white;
+        }
+        #end-title { font-size: 64px; font-weight: bold; margin-bottom: 20px; text-align: center; }
+        
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/PointerLockControls.js"></script>
+</head>
+<body>
+
+    <div id="crosshair">+</div>
+    <div id="hud">Mode: <span id="hud-mode">None</span><br>Info: <span id="hud-score">0</span><br>Health: <span id="hud-health">20</span></div>
+    <div id="hotbar" style="display: none;"></div>
+
+    <div id="menu" class="overlay-menu">
+        <h1>Skill Practice</h1>
+        <p class="instructions">
+            <b>WASD</b> to move | <b>Space</b> to jump | <b>Shift</b> to sneak | <b>Hold R</b> to Sprint<br>
+            <b>1-9</b> to select items | <b>L-Click</b> to attack/break | <b>Hold R-Click</b> to auto-place / eat<br>
+            <i>Press ESC to pause and return to this menu.</i>
+        </p>
+        
+        <div id="main-categories" class="menu-grid">
+            <div class="category-card" onclick="showSubMenu('movement')"><h2>Movement</h2></div>
+            <div class="category-card" onclick="showSubMenu('pvp')"><h2>PvP Combat</h2></div>
+            <div class="category-card" onclick="showSubMenu('bedwars')"><h2>Bedwars</h2></div>
+            <div class="category-card" onclick="showSubMenu('clutch')"><h2>Clutch Skills</h2></div>
+        </div>
+
+        <div id="sub-movement" class="sub-menu">
+            <h2>Movement</h2>
+            <button onclick="startGame('parkour')">Parkour</button>
+            <button onclick="startGame('bridging')">Bridging</button>
+            <button onclick="startGame('elytra')">Elytra Course</button>
+            <button onclick="startGame('bow-boost')" style="background-color: #8e24aa; border-color: #5e35b1;">Bow Boosting</button>
+            <button onclick="startGame('iceboat')">Ice Boat Drift</button>
+            <button onclick="startGame('iceboat-loop')" style="background-color: #00acc1; border-color: #00838f;">Ice Boat Loop</button>
+            <button onclick="startGame('riptide')" style="background-color: #0288d1; border-color: #01579b;">Riptide Course</button>
+            <button onclick="startGame('slime-parkour')" style="background-color: #4caf50; border-color: #388e3c;">Slime Parkour</button>
+            <button onclick="startGame('dropper')" style="background-color: #03a9f4; border-color: #0288d1;">Dropper</button>
+            <button onclick="startGame('neo')" style="background-color: #8bc34a; border-color: #689f38;">Neo Practice</button>
+            <button onclick="startGame('tnt-jump')" style="background-color: #e53935; border-color: #b71c1c;">TNT Jump</button>
+            <button onclick="startGame('tnt-run')" style="background-color: #ff9800; border-color: #ef6c00;">TNT Run</button>
+            <button class="btn-back" onclick="showMainMenu()">Back</button>
+        </div>
+
+        <div id="sub-pvp" class="sub-menu">
+            <h2>PvP Combat</h2>
+            <button onclick="startGame('pvp')">Melee Arena</button>
+            <button onclick="startGame('strafe-trainer')" style="background-color: #ffb300; border-color: #ff8f00;">Strafe Trainer</button>
+            <button onclick="startGame('combo')" style="background-color: #d32f2f; border-color: #b71c1c;">Combo Arena</button>
+            <button onclick="startGame('shield-combat')" style="background-color: #607d8b; border-color: #455a64;">Shield Combat</button>
+            <button onclick="startGame('wtap')" style="background-color: #f57c00; border-color: #e65100;">W-Tap Tracker</button>
+            <button onclick="startGame('cps-tester')" style="background-color: #9e9e9e; border-color: #616161;">CPS Tester</button>
+            <button onclick="startGame('invis-bot')" style="background-color: #000000; border-color: #333333;">Invisible Bot</button>
+            <button onclick="startGame('pot-pvp')" style="background-color: #e91e63; border-color: #ad1457;">Pot PvP (NoDebuff)</button>
+            <button onclick="startGame('gapple-pvp')" style="background-color: #fbc02d; border-color: #f57f17;">Gapple PvP (UHC)</button>
+            <button onclick="startGame('sumo')" style="background-color: #fb8c00; border-color: #e65100;">Sumo (W-Tap)</button>
+            <button onclick="startGame('crystal')" style="background-color: #9c27b0; border-color: #4a148c;">Crystal PvP</button>
+            <button onclick="startGame('spleef')">Spleef Minigame</button>
+            <button onclick="startGame('archery')">Archery Target</button>
+            <button onclick="startGame('aim-tracker')" style="background-color: #00bcd4; border-color: #0097a7;">Aim Tracker (Flyers)</button>
+            <button class="btn-back" onclick="showMainMenu()">Back</button>
+        </div>
+
+        <div id="sub-bedwars" class="sub-menu">
+            <h2>Bedwars</h2>
+            <button onclick="startGame('bed-defend')">Bed Defense</button>
+            <button onclick="startGame('bed-attack')">Bed Attack</button>
+            <button onclick="startGame('bed-full')">Full Bedwars (1v1)</button>
+            <button onclick="startGame('mlg-rush')" style="background-color: #1976d2; border-color: #0d47a1;">MLG Rush</button>
+            <button onclick="startGame('combo-jump')" style="background-color: #e53935; border-color: #b71c1c;">Combo Jump (TNT+Fire)</button>
+            <button onclick="startGame('popup-practice')" style="background-color: #00bcd4; border-color: #00838f;">Pop-up Tower</button>
+            <button onclick="startGame('stick-parkour')" style="background-color: #795548; border-color: #4e342e;">Stick Parkour</button>
+            <button onclick="startGame('godbridge')" style="background-color: #9c27b0; border-color: #6a1b9a;">Godbridge Practice</button>
+            <button class="btn-back" onclick="showMainMenu()">Back</button>
+        </div>
+
+        <div id="sub-clutch" class="sub-menu">
+            <h2>Clutch Skills</h2>
+            <button onclick="startGame('pearl-clutch')" style="background-color: #00897b; border-color: #00695c;">Pearl Clutch</button>
+            <button onclick="startGame('wall-run')" style="background-color: #607d8b; border-color: #455a64;">Wall Run Clutch</button>
+            <button onclick="startGame('extension')" style="background-color: #ff9800; border-color: #f57c00;">Extension Clutch</button>
+            <button onclick="startGame('double-extension')" style="background-color: #e65100; border-color: #bf360c;">Double Extension</button>
+            <button onclick="startGame('block-in')" style="background-color: #795548; border-color: #4e342e;">Block-In / Trap</button>
+            <button onclick="startGame('water')">Water Clutch</button>
+            <button onclick="startGame('slime-clutch')" style="background-color: #4caf50; border-color: #388e3c;">Slime Clutch</button>
+            <button onclick="startGame('cobweb-clutch')" style="background-color: #e0e0e0; border-color: #9e9e9e; color: #333;">Cobweb Clutch</button>
+            <button onclick="startGame('boat-clutch')" style="background-color: #8d6e63; border-color: #5d4037;">Boat Clutch</button>
+            <button onclick="startGame('ladder')">Ladder Clutch</button>
+            <button onclick="startGame('fireball')">Fireball Jump</button>
+            <button class="btn-back" onclick="showMainMenu()">Back</button>
+        </div>
+    </div>
+
+    <div id="end-screen">
+        <div id="end-title">Victory!</div>
+        <button style="width: 200px;" onclick="closeEndScreen()">Return to Menu</button>
+    </div>
+
+    <script>
+        // --- UI Menu Logic ---
+        function showSubMenu(id) {
+            document.getElementById('main-categories').style.display = 'none';
+            ['movement', 'pvp', 'bedwars', 'clutch'].forEach(m => document.getElementById('sub-' + m).style.display = 'none');
+            document.getElementById('sub-' + id).style.display = 'flex';
+        }
+
+        function showMainMenu() {
+            document.getElementById('main-categories').style.display = 'grid';
+            ['movement', 'pvp', 'bedwars', 'clutch'].forEach(m => document.getElementById('sub-' + m).style.display = 'none');
+        }
+
+        function closeEndScreen() {
+            document.getElementById('end-screen').style.display = 'none';
+            document.getElementById('menu').style.display = 'flex';
+            showMainMenu();
+        }
+
+        function showVictory(message, isDefeat = false) {
+            controls.unlock();
+            const endScreen = document.getElementById('end-screen');
+            const endTitle = document.getElementById('end-title');
+            endScreen.style.display = 'flex';
+            endTitle.innerText = message;
+            endTitle.style.color = isDefeat ? '#ff3333' : '#33ff33';
+            currentMode = 'none';
+        }
+
+        // --- Globals & Setup ---
+        let camera, scene, renderer, controls;
+        let handGroup; // Visual Model Group
+        let swingProgress = 0; // Visual hand swing timer
+
+        let prevTime = performance.now();
+        
+        const velocity = new THREE.Vector3();
+        const direction = new THREE.Vector3();
+        const playerPos = new THREE.Vector3(0, 2, 0); 
+        let spawnPoint = new THREE.Vector3(0, 2, 0);
+        
+        let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+        let canJump = false, isGrounded = false, isSneaking = false, isSprinting = false, jumpPressed = false;
+        let rightClickHeld = false;
+        
+        let isGliding = false; 
+        let rocketBoostTimer = 0; 
+        let eatingTimer = 0;
+        let regenTimer = 0;
+        let modeTimer = 0; 
+        let lastWPress = 0; // W-Tap Tracker
+        let clickTimes = []; // CPS Tester
+        let playerShieldActive = false; // Shield Combat
+        
+        let currentMode = 'none';
+        let score = 0;
+        let targetScore = 0; 
+        let playerHealth = 20;
+        const maxHealth = 20;
+        
+        let enemies = [];
+        let projectiles = [];
+        let crystals = [];
+        let tntBlocks = [];
+        let flyingTargets = [];
+        let highestY = 2; 
+        
+        const worldBlocks = new Map(); 
+        const blockGeo = new THREE.BoxGeometry(1, 1, 1);
+        const edgesGeo = new THREE.EdgesGeometry(blockGeo); 
+        const edgesMat = new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 2 }); 
+        const materialCache = {}; // Memory Leak Fix
+        const raycaster = new THREE.Raycaster();
+
+        let currentInventory = [];
+        let selectedSlotIndex = 0;
+        let lastAttackTime = 0;
+        let lastRightClickTime = 0;
+
+        const ITEM_DB = {
+            'sword': { name: 'Sword', dmg: 5, cd: 400, kb: 10, type: 'weapon' },
+            'axe': { name: 'Axe', dmg: 7, cd: 1000, kb: 8, type: 'weapon' },
+            'mace': { name: 'Mace', dmg: 6, cd: 1200, kb: 12, type: 'weapon' },
+            'stick': { name: 'KB Stick', dmg: 1, cd: 400, kb: 25, type: 'weapon' },
+            'pickaxe': { name: 'Pickaxe', dmg: 2, cd: 200, kb: 5, type: 'weapon' },
+            'shovel': { name: 'Shovel', dmg: 2, cd: 150, kb: 5, type: 'weapon' },
+            'bow': { name: 'Bow', type: 'ranged', cd: 400 },
+            'pearl': { name: 'Pearl', type: 'ranged', cd: 1000 },
+            'potion': { name: 'Health Pot', type: 'use', cd: 300 },
+            'gapple': { name: 'Gapple', type: 'food', cd: 0 },
+            'shield': { name: 'Shield', type: 'offhand', cd: 0 },
+            'wind_charge': { name: 'Wind', type: 'ranged', cd: 500 },
+            'crystal': { name: 'Crystal', type: 'placeable', cd: 400 },
+            'tnt': { name: 'TNT', type: 'placeable', cd: 1000 },
+            'blocks': { name: 'Blocks', type: 'placeable', cd: 200 }, 
+            'water': { name: 'Water', type: 'placeable', cd: 500 },
+            'ladder': { name: 'Ladder', type: 'placeable', cd: 200 },
+            'slime': { name: 'Slime', type: 'placeable', cd: 200 },
+            'cobweb': { name: 'Cobweb', type: 'placeable', cd: 200 },
+            'boat': { name: 'Boat', type: 'placeable', cd: 500 },
+            'fireball': { name: 'Fireball', type: 'ranged', cd: 800 },
+            'rocket': { name: 'Rocket', type: 'use', cd: 1000 },
+            'popup_tower': { name: 'Pop-Up', type: 'use', cd: 3000 },
+            'trident': { name: 'Trident', type: 'use', cd: 500 }
+        };
+
+        const MODE_LOADOUTS = {
+            'parkour': ['blocks'],
+            'bridging': ['blocks'],
+            'elytra': ['rocket'],
+            'bow-boost': ['bow'],
+            'iceboat': ['blocks'],
+            'iceboat-loop': ['blocks'],
+            'riptide': ['trident'],
+            'slime-parkour': ['blocks'],
+            'tnt-run': [], 
+            'dropper': [],
+            'neo': [],
+            'tnt-jump': ['tnt', 'blocks'],
+            'pvp': ['sword', 'mace', 'wind_charge', 'blocks'],
+            'strafe-trainer': ['sword'],
+            'combo': ['sword', 'mace'],
+            'shield-combat': ['sword', 'axe', 'shield'],
+            'wtap': ['sword'],
+            'cps-tester': ['blocks'],
+            'invis-bot': ['sword', 'blocks'],
+            'pot-pvp': ['sword', 'pearl', 'potion'],
+            'gapple-pvp': ['sword', 'gapple'],
+            'spleef': ['shovel'],
+            'sumo': ['stick'],
+            'archery': ['bow', 'sword'],
+            'aim-tracker': ['bow'],
+            'crystal': ['crystal', 'sword', 'blocks'],
+            'bed-defend': ['sword', 'blocks'],
+            'bed-attack': ['pickaxe', 'blocks', 'sword'],
+            'bed-full': ['sword', 'blocks', 'pickaxe'],
+            'mlg-rush': ['blocks', 'pickaxe', 'sword'],
+            'combo-jump': ['tnt', 'fireball', 'blocks'],
+            'popup-practice': ['popup_tower', 'water', 'blocks'],
+            'stick-parkour': ['stick'],
+            'godbridge': ['blocks'],
+            'water': ['water'],
+            'ladder': ['ladder'],
+            'slime-clutch': ['slime'],
+            'cobweb-clutch': ['cobweb'],
+            'boat-clutch': ['boat'],
+            'pearl-clutch': ['pearl', 'blocks'],
+            'wall-run': ['blocks'],
+            'extension': ['blocks'],
+            'double-extension': ['blocks'],
+            'block-in': ['blocks', 'sword'],
+            'fireball': ['fireball', 'blocks']
+        };
+        
+        const hudMode = document.getElementById('hud-mode');
+        const hudScore = document.getElementById('hud-score');
+        const hudHealth = document.getElementById('hud-health');
+        const hotbarUI = document.getElementById('hotbar');
+
+        init();
+        animate();
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            scene.fog = new THREE.Fog(0x87CEEB, 20, 150);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
+            dirLight.position.set(20, 50, 20);
+            scene.add(dirLight);
+
+            camera = new THREE.PerspectiveCamera(80, window.innerWidth / window.innerHeight, 0.1, 1000);
+            
+            // Add camera to scene and build Hand Group for View Models
+            scene.add(camera);
+            handGroup = new THREE.Group();
+            camera.add(handGroup);
+            handGroup.position.set(0.4, -0.4, -0.6); // Bottom right
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            controls = new THREE.PointerLockControls(camera, document.body);
+            
+            document.addEventListener('pointerlockerror', () => {
+                alert("Browser blocked mouse lock! Try clicking the background menu first, then select a mode.");
+                controls.unlock();
+            });
+
+            controls.addEventListener('lock', function () {
+                document.getElementById('menu').style.display = 'none';
+                document.getElementById('end-screen').style.display = 'none';
+                document.getElementById('crosshair').style.display = 'block';
+                document.getElementById('hud').style.display = 'block';
+                hotbarUI.style.display = 'flex';
+            });
+
+            controls.addEventListener('unlock', function () {
+                if (currentMode !== 'none') document.getElementById('menu').style.display = 'flex';
+                document.getElementById('crosshair').style.display = 'none';
+                document.getElementById('hud').style.display = 'none';
+                hotbarUI.style.display = 'none';
+                moveForward = moveBackward = moveLeft = moveRight = isSneaking = jumpPressed = isSprinting = rightClickHeld = false;
+            });
+
+            document.addEventListener('keydown', onKeyDown);
+            document.addEventListener('keyup', onKeyUp);
+            document.addEventListener('mousedown', onMouseDown);
+            document.addEventListener('mouseup', onMouseUp);
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        // --- Visual View Models ---
+        function buildViewModel(itemData) {
+            if (!itemData) return;
+            while(handGroup.children.length > 0) handGroup.remove(handGroup.children[0]);
+            
+            let mesh;
+            if (itemData.name === 'Sword') {
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.2), new THREE.MeshLambertMaterial({ color: 0xaaaaaa }));
+                mesh.position.set(0, 0.3, -0.2); mesh.rotation.x = Math.PI / 4;
+            } else if (itemData.name === 'Axe') {
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.15), new THREE.MeshLambertMaterial({ color: 0x8b5a2b }));
+                let head = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 0.4), new THREE.MeshLambertMaterial({ color: 0xaaaaaa }));
+                head.position.set(0, 0.3, 0.1); mesh.add(head);
+                mesh.position.set(0, 0.3, -0.2); mesh.rotation.x = Math.PI / 4;
+            } else if (itemData.name === 'Pickaxe') {
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.1), new THREE.MeshLambertMaterial({ color: 0x8b5a2b }));
+                let head = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 0.7), new THREE.MeshLambertMaterial({ color: 0xaaaaaa }));
+                head.position.set(0, 0.4, 0); mesh.add(head);
+                mesh.position.set(0, 0.3, -0.2); mesh.rotation.x = Math.PI / 4;
+            } else if (itemData.name === 'Mace') {
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.1), new THREE.MeshLambertMaterial({ color: 0x333333 }));
+                let head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshLambertMaterial({ color: 0x555555 }));
+                head.position.set(0, 0.4, 0); mesh.add(head);
+                mesh.position.set(0, 0.3, -0.2); mesh.rotation.x = Math.PI / 4;
+            } else if (itemData.name === 'Bow') {
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.1), new THREE.MeshLambertMaterial({ color: 0x8b5a2b }));
+                mesh.position.set(0, 0, -0.2); mesh.rotation.z = Math.PI / 4;
+            } else if (itemData.name === 'Pearl') {
+                mesh = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), new THREE.MeshLambertMaterial({ color: 0x00ffaa }));
+            } else if (itemData.name === 'Fireball') {
+                mesh = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshLambertMaterial({ color: 0xffaa00 }));
+            } else if (itemData.name === 'Wind') {
+                mesh = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshLambertMaterial({ color: 0xddffff }));
+            } else if (itemData.name === 'Trident') {
+                mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.2, 8), new THREE.MeshLambertMaterial({ color: 0x00ffff }));
+                mesh.position.set(0, 0.3, -0.2); mesh.rotation.x = Math.PI / 4;
+            } else if (itemData.name === 'Shield') {
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.1), new THREE.MeshLambertMaterial({ color: 0x8b5a2b }));
+                mesh.position.set(-0.5, 0, -0.4); 
+            } else if (itemData.name === 'Gapple') {
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshLambertMaterial({ color: 0xffff00 }));
+            } else if (itemData.name === 'Health Pot') {
+                mesh = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), new THREE.MeshLambertMaterial({ color: 0xff55aa }));
+            } else if (itemData.type === 'placeable' || itemData.name === 'Blocks') {
+                let color = 0xdddddd;
+                if(itemData.name === 'Water') color = 0x4444ff;
+                if(itemData.name === 'TNT') color = 0xff3333;
+                if(itemData.name === 'Slime') color = 0x55cc55;
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshLambertMaterial({ color: color }));
+                const edges = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: 0x000000 }));
+                mesh.add(edges);
+            } else {
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.1), new THREE.MeshLambertMaterial({ color: 0x8b5a2b }));
+            }
+
+            if (mesh) handGroup.add(mesh);
+        }
+
+        // --- Controls ---
+        function updateHotbar() {
+            hotbarUI.innerHTML = '';
+            currentInventory.forEach((itemKey, index) => {
+                let item = ITEM_DB[itemKey];
+                let slot = document.createElement('div');
+                slot.className = 'slot' + (index === 0 ? ' active' : '');
+                slot.id = 'slot-' + index;
+                slot.innerHTML = `<span>${index + 1}</span>${item.name}`;
+                hotbarUI.appendChild(slot);
+            });
+            setSlot(0);
+        }
+
+        function setSlot(index) {
+            if (index >= currentInventory.length) return;
+            selectedSlotIndex = index;
+            for(let i=0; i<currentInventory.length; i++) {
+                let slot = document.getElementById(`slot-${i}`);
+                if(slot) slot.classList.remove('active');
+            }
+            let activeSlot = document.getElementById(`slot-${index}`);
+            if(activeSlot) activeSlot.classList.add('active');
+            
+            buildViewModel(ITEM_DB[currentInventory[index]]);
+        }
+
+        function onKeyDown(event) {
+            switch (event.code) {
+                case 'KeyW': 
+                    if (!moveForward) lastWPress = performance.now(); 
+                    moveForward = true; 
+                    break;
+                case 'KeyA': moveLeft = true; break;
+                case 'KeyS': moveBackward = true; break;
+                case 'KeyD': moveRight = true; break;
+                case 'KeyR': isSprinting = true; break;
+                case 'Space': 
+                    jumpPressed = true; 
+                    if (currentMode === 'elytra' && !isGrounded) isGliding = true;
+                    break;
+                case 'ShiftLeft':
+                case 'ShiftRight': isSneaking = true; break;
+            }
+            if (event.code.startsWith('Digit')) {
+                let num = parseInt(event.code.replace('Digit', ''));
+                if (num === 0) num = 10;
+                if (num >= 1 && num <= currentInventory.length) setSlot(num - 1);
+            }
+        }
+
+        function onKeyUp(event) {
+            switch (event.code) {
+                case 'KeyW': moveForward = false; break;
+                case 'KeyA': moveLeft = false; break;
+                case 'KeyS': moveBackward = false; break;
+                case 'KeyD': moveRight = false; break;
+                case 'KeyR': isSprinting = false; break;
+                case 'Space': jumpPressed = false; break;
+                case 'ShiftLeft':
+                case 'ShiftRight': isSneaking = false; break;
+            }
+        }
+
+        function onMouseDown(event) {
+            if (!controls.isLocked) return;
+            if (event.button === 0) attemptLeftClick(performance.now());
+            else if (event.button === 2) { rightClickHeld = true; attemptRightClick(performance.now()); }
+        }
+
+        function onMouseUp(event) {
+            if (event.button === 2) { rightClickHeld = false; playerShieldActive = false; }
+        }
+
+        function attemptLeftClick(now) {
+            if (currentMode === 'cps-tester') clickTimes.push(now);
+
+            let selectedItemKey = currentInventory[selectedSlotIndex];
+            let itemData = ITEM_DB[selectedItemKey] || { dmg: 1, cd: 300, kb: 8 };
+
+            if (now - lastAttackTime < (itemData.cd || 300)) return; 
+            lastAttackTime = now;
+            swingProgress = 1.0; // Trigger hand animation
+            
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            const targetObjects = scene.children.filter(c => c.type === 'Mesh' || c.type === 'Group');
+            const intersects = raycaster.intersectObjects(targetObjects, true); 
+            const hit = intersects.find(i => {
+                const obj = i.object;
+                return (obj.geometry && obj.geometry.type === 'BoxGeometry') || obj.isEnemy || obj.isCrystal || obj.isEnemyBed;
+            });
+
+            if (hit && hit.distance < 6) { 
+                if (hit.object.isCrystal) {
+                    hit.object.parentCrystal.explode();
+                } else if (selectedItemKey === 'stick' && currentMode === 'stick-parkour' && hit.object.geometry && hit.object.geometry.type === 'BoxGeometry') {
+                    const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+                    velocity.addScaledVector(dir, -25.0); 
+                    velocity.y = 12.0; 
+                    isGrounded = false; highestY = playerPos.y;
+                    spawnParticle(hit.object.position, 0xffffff, 1.0);
+                } else if (hit.object.isEnemy) {
+                    const dir = new THREE.Vector3();
+                    camera.getWorldDirection(dir); dir.y = 0; dir.normalize();
+
+                    let actualDmg = itemData.dmg || 1;
+                    let actualKb = itemData.kb || 8;
+
+                    if (isSprinting) actualKb *= 1.5;
+
+                    if (hit.object.parentEnemy.hasShield) {
+                        if (selectedItemKey === 'axe') {
+                            hit.object.parentEnemy.hasShield = false; 
+                            hit.object.parentEnemy.shieldTimer = 3.0; 
+                            spawnParticle(hit.object.position, 0xaaaaaa, 2.0); 
+                            hudScore.innerText = "Shield Disabled!";
+                        } else {
+                            actualDmg = 0; actualKb = 0; 
+                            spawnParticle(hit.object.position, 0x8b5a2b, 1.0); 
+                        }
+                    }
+
+                    if (currentMode === 'wtap') {
+                        let timeSinceW = now - lastWPress;
+                        if (timeSinceW < 500 && timeSinceW > 50 && isGrounded) {
+                            actualKb *= 1.8; 
+                            hudScore.innerText = `Perfect W-Tap! (${Math.round(timeSinceW)}ms)`;
+                            hudScore.style.color = '#33ff33';
+                        } else {
+                            actualKb *= 0.5; 
+                            hudScore.innerText = `Missed W-Tap. Reset 'W' to hit hard!`;
+                            hudScore.style.color = '#ff3333';
+                        }
+                    }
+
+                    if (selectedItemKey === 'mace' && !isGrounded) {
+                        let fallDist = Math.max(0, highestY - playerPos.y);
+                        if (fallDist > 1.5) {
+                            let multiplier = 1 + (fallDist * 0.4); 
+                            actualDmg *= multiplier; actualKb *= multiplier;
+                            velocity.y = 0; highestY = playerPos.y; 
+                            spawnParticle(hit.object.position, 0xffffff, 2.0); 
+                        }
+                    }
+                    hit.object.parentEnemy.takeHit(dir, actualDmg, actualKb);
+                } else if (hit.object.isRemovable) {
+                    removeBlock(hit.object);
+                    if (hit.object.isEnemyBed) showVictory("Enemy Bed Destroyed!");
+                }
+            }
+        }
+
+        function attemptRightClick(now) {
+            let selectedItemKey = currentInventory[selectedSlotIndex];
+            let itemData = ITEM_DB[selectedItemKey];
+            if (!itemData || selectedItemKey === 'gapple') return; 
+
+            if (now - lastRightClickTime < (itemData.cd || 300)) return; 
+
+            if (['rocket', 'bow', 'fireball', 'pearl', 'wind_charge', 'potion', 'shield', 'popup_tower', 'trident'].includes(selectedItemKey)) {
+                lastRightClickTime = now;
+                swingProgress = 1.0; // Trigger hand animation
+                
+                if (selectedItemKey === 'potion') {
+                    playerHealth = Math.min(maxHealth, playerHealth + 8);
+                    hudHealth.innerText = playerHealth;
+                    spawnParticle(playerPos, 0xff55aa, 1.5);
+                } else if (selectedItemKey === 'rocket' && !isGrounded) {
+                    rocketBoostTimer = 5.0; 
+                    if (currentMode === 'elytra') isGliding = true;
+                    const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+                    spawnParticle(playerPos.clone().addScaledVector(dir, -1), 0xffffff, 1.0);
+                } else if (selectedItemKey === 'popup_tower') {
+                    const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+                    let pX = Math.round(playerPos.x + dir.x * 2.5);
+                    let pZ = Math.round(playerPos.z + dir.z * 2.5);
+                    let pY = Math.round(playerPos.y);
+                    for(let y=0; y<4; y++) {
+                        createBlock(pX, pY+y, pZ, 0xaaaaaa, true); 
+                        createBlock(pX+1, pY+y, pZ, 0xaaaaaa, true); 
+                        createBlock(pX-1, pY+y, pZ, 0xaaaaaa, true);
+                        createBlock(pX, pY+y, pZ+1, 0xaaaaaa, true);
+                        createBlock(pX, pY+y, pZ-1, 0xaaaaaa, true);
+                    }
+                    spawnParticle(new THREE.Vector3(pX, pY, pZ), 0xaabbcc, 3.0);
+                } else if (selectedItemKey === 'trident') {
+                    let pBX = Math.round(playerPos.x), pBY = Math.round(playerPos.y), pBZ = Math.round(playerPos.z);
+                    let b1 = worldBlocks.get(`${pBX},${pBY},${pBZ}`);
+                    let b2 = worldBlocks.get(`${pBX},${Math.round(playerPos.y - 0.5)},${pBZ}`);
+                    if ((b1 && b1.isWater) || (b2 && b2.isWater)) {
+                        const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+                        velocity.copy(dir.multiplyScalar(45.0)); 
+                        isGliding = true; highestY = playerPos.y;
+                        spawnParticle(playerPos, 0x4444ff, 2.0);
+                    }
+                } else if (selectedItemKey === 'shield') {
+                    playerShieldActive = true; 
+                } else if (selectedItemKey !== 'rocket') {
+                    spawnProjectile(selectedItemKey === 'bow' ? 'arrow' : selectedItemKey);
+                }
+                return;
+            }
+
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            const targetObjects = scene.children.filter(c => c.type === 'Mesh' || c.type === 'Group');
+            const intersects = raycaster.intersectObjects(targetObjects, true); 
+            const hit = intersects.find(i => (i.object.geometry && i.object.geometry.type === 'BoxGeometry') || i.object.isPlayerBed || i.object.isEnemyBed);
+
+            if (hit && hit.distance < 6 && hit.face) { 
+                const placePos = hit.object.position.clone().add(hit.face.normal);
+                
+                if (!isPointInPlayer(placePos.x, placePos.y, placePos.z)) {
+                    lastRightClickTime = now; 
+                    swingProgress = 1.0; // Trigger hand animation
+                    
+                    if (selectedItemKey === 'blocks') createBlock(placePos.x, placePos.y, placePos.z, 0xdddddd, true);
+                    else if (selectedItemKey === 'water') {
+                        const water = createBlock(placePos.x, placePos.y, placePos.z, 0x4444ff, true);
+                        water.isWater = true; water.material.transparent = true; water.material.opacity = 0.6;
+                    } else if (selectedItemKey === 'ladder') {
+                        const ladderMat = new THREE.MeshLambertMaterial({ color: 0xffaa00, transparent: true, opacity: 0.8 });
+                        const ladder = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.1), ladderMat);
+                        const ladderPos = hit.object.position.clone().addScaledVector(hit.face.normal, 0.55);
+                        ladder.position.copy(ladderPos); ladder.lookAt(ladderPos.clone().add(hit.face.normal));
+                        ladder.isRemovable = true; ladder.isLadder = true; 
+                        scene.add(ladder); worldBlocks.set(`L${Math.round(placePos.x)},${Math.round(placePos.y)},${Math.round(placePos.z)}`, ladder);
+                    } else if (selectedItemKey === 'slime') {
+                        const slime = createBlock(placePos.x, placePos.y, placePos.z, 0x55cc55, true);
+                        slime.isSlime = true; slime.material.transparent = true; slime.material.opacity = 0.8;
+                    } else if (selectedItemKey === 'cobweb') {
+                        const cobweb = createBlock(placePos.x, placePos.y, placePos.z, 0xeeeeee, true);
+                        cobweb.isCobweb = true; cobweb.material.transparent = true; cobweb.material.opacity = 0.5;
+                    } else if (selectedItemKey === 'boat') {
+                        const boat = createBlock(placePos.x, placePos.y, placePos.z, 0x8b4513, true);
+                        boat.isBoat = true; 
+                    } else if (selectedItemKey === 'crystal') new EndCrystal(placePos.x, placePos.y, placePos.z);
+                    else if (selectedItemKey === 'tnt') placeTNT(placePos);
+                }
+            }
+        }
+
+        function placeTNT(pos) {
+            const tnt = createBlock(pos.x, pos.y, pos.z, 0xff3333, true);
+            tntBlocks.push({ mesh: tnt, timer: 3000, start: performance.now(), isTntRun: false });
+        }
+
+        // --- Core Systems: Blocks & Collision ---
+        function createBlock(x, y, z, colorHex, isRemovable = false) {
+            x = Math.round(x); y = Math.round(y); z = Math.round(z);
+            if (worldBlocks.has(`${x},${y},${z}`)) return worldBlocks.get(`${x},${y},${z}`); 
+            
+            if (!materialCache[colorHex]) materialCache[colorHex] = new THREE.MeshLambertMaterial({ color: colorHex });
+            const mat = materialCache[colorHex];
+            
+            const mesh = new THREE.Mesh(blockGeo, mat);
+            const edges = new THREE.LineSegments(edgesGeo, edgesMat);
+            mesh.add(edges);
+            
+            mesh.position.set(x, y, z); mesh.isRemovable = isRemovable;
+            scene.add(mesh); worldBlocks.set(`${x},${y},${z}`, mesh);
+            return mesh;
+        }
+
+        function removeBlock(mesh) {
+            scene.remove(mesh);
+            if (mesh.isLadder) worldBlocks.forEach((val, key) => { if(val === mesh) worldBlocks.delete(key); });
+            else worldBlocks.delete(`${Math.round(mesh.position.x)},${Math.round(mesh.position.y)},${Math.round(mesh.position.z)}`);
+        }
+
+        function clearWorld() {
+            worldBlocks.forEach(mesh => scene.remove(mesh)); worldBlocks.clear();
+            enemies.forEach(e => scene.remove(e.mesh)); enemies = [];
+            projectiles.forEach(p => scene.remove(p.mesh)); projectiles = [];
+            crystals.forEach(c => scene.remove(c.mesh)); crystals = [];
+            tntBlocks.forEach(t => scene.remove(t.mesh)); tntBlocks = [];
+            flyingTargets.forEach(f => scene.remove(f.mesh)); flyingTargets = [];
+            rocketBoostTimer = 0; eatingTimer = 0; regenTimer = 0; rightClickHeld = false; isSprinting = false;
+            clickTimes = []; playerShieldActive = false; hudScore.style.color = 'white';
+        }
+
+        function getPlayerAABB(pos) {
+            const radius = 0.3; const height = 1.8; 
+            return { minX: pos.x - radius, maxX: pos.x + radius, minY: pos.y, maxY: pos.y + height, minZ: pos.z - radius, maxZ: pos.z + radius };
+        }
+
+        function checkCollision(pos) {
+            const aabb = getPlayerAABB(pos);
+            const minBx = Math.round(aabb.minX); const maxBx = Math.round(aabb.maxX);
+            const minBy = Math.round(aabb.minY); const maxBy = Math.round(aabb.maxY);
+            const minBz = Math.round(aabb.minZ); const maxBz = Math.round(aabb.maxZ);
+
+            for (let x = minBx; x <= maxBx; x++) {
+                for (let y = minBy; y <= maxBy; y++) {
+                    for (let z = minBz; z <= maxBz; z++) {
+                        let block = worldBlocks.get(`${x},${y},${z}`);
+                        if (block && !block.isWater && !block.isLadder && !block.isCobweb) return true; 
+                    }
+                }
+            }
+            return false;
+        }
+
+        function checkLadderCollision(pos) {
+            const aabb = getPlayerAABB(pos);
+            for (let x = Math.round(aabb.minX); x <= Math.round(aabb.maxX); x++) {
+                for (let y = Math.round(aabb.minY); y <= Math.round(aabb.maxY); y++) {
+                    for (let z = Math.round(aabb.minZ); z <= Math.round(aabb.maxZ); z++) {
+                        if (worldBlocks.get(`L${x},${y},${z}`)) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function hasSupport(pos) {
+            const aabb = getPlayerAABB(pos); aabb.maxY = aabb.minY; aabb.minY -= 0.1;            
+            for (let x = Math.round(aabb.minX); x <= Math.round(aabb.maxX); x++) {
+                for (let y = Math.round(aabb.minY); y <= Math.round(aabb.maxY); y++) {
+                    for (let z = Math.round(aabb.minZ); z <= Math.round(aabb.maxZ); z++) {
+                        let block = worldBlocks.get(`${x},${y},${z}`);
+                        if (block && !block.isWater && !block.isLadder && !block.isCobweb) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function isPointInPlayer(bx, by, bz) {
+            const aabb = getPlayerAABB(playerPos);
+            return !(aabb.maxX <= bx-0.5 || aabb.minX >= bx+0.5 || aabb.maxY <= by-0.5 || aabb.minY >= by+0.5 || aabb.maxZ <= bz-0.5 || aabb.minZ >= bz+0.5);
+        }
+
+        function takeDamage(amount) {
+            if (playerShieldActive) {
+                spawnParticle(playerPos, 0x8b5a2b, 1.0); 
+                return; 
+            }
+            playerHealth -= amount; hudHealth.innerText = playerHealth;
+            const flash = document.createElement('div');
+            flash.style.position = 'absolute'; flash.style.top = '0'; flash.style.left = '0';
+            flash.style.width = '100vw'; flash.style.height = '100vh';
+            flash.style.backgroundColor = 'rgba(255, 0, 0, 0.4)'; flash.style.pointerEvents = 'none';
+            flash.style.zIndex = '15'; document.body.appendChild(flash);
+            setTimeout(() => document.body.removeChild(flash), 150);
+            if (playerHealth <= 0) {
+                if (currentMode === 'block-in' || currentMode === 'extension') showVictory("You were killed!", true);
+                else respawn();
+            }
+        }
+
+        function respawn() {
+            playerPos.copy(spawnPoint); velocity.set(0, 0, 0);
+            isGliding = false; rocketBoostTimer = 0; eatingTimer = 0; highestY = spawnPoint.y; 
+            playerHealth = maxHealth; hudHealth.innerText = playerHealth;
+            if(['parkour', 'water', 'fireball', 'elytra', 'iceboat', 'ladder', 'tnt-jump', 'pearl-clutch', 'bow-boost'].includes(currentMode)) {
+                score++; hudScore.innerText = `Fails: ${score}`;
+            } 
+        }
+
+        // --- Game Modes Generation ---
+        function startGame(mode) {
+            controls.lock(); 
+            document.getElementById('menu').style.display = 'none';
+            document.getElementById('end-screen').style.display = 'none';
+            document.getElementById('crosshair').style.display = 'block';
+            document.getElementById('hud').style.display = 'block';
+            
+            currentMode = mode; score = 0; targetScore = 0; 
+            modeTimer = performance.now();
+            
+            currentInventory = MODE_LOADOUTS[mode] || ['blocks']; 
+            updateHotbar(); hotbarUI.style.display = 'flex';
+            
+            hudMode.innerText = mode.charAt(0).toUpperCase() + mode.slice(1).replace('-', ' ');
+            hudScore.innerText = '';
+            
+            clearWorld();
+            
+            if (mode === 'parkour') generateParkour();
+            else if (mode === 'bridging') generateBridging();
+            else if (mode === 'elytra') generateElytra();
+            else if (mode === 'iceboat') generateIceBoat();
+            else if (mode === 'iceboat-loop') generateIceboatLoop();
+            else if (mode === 'riptide') generateRiptideCourse();
+            else if (mode === 'slime-parkour') generateSlimeParkour();
+            else if (mode === 'dropper') generateDropper();
+            else if (mode === 'neo') generateNeo();
+            else if (mode === 'tnt-jump') generateTntJump();
+            else if (mode === 'tnt-run') generateTntRun();
+            else if (mode === 'bow-boost') generateBowBoost();
+            else if (mode === 'pvp') generatePvP();
+            else if (mode === 'strafe-trainer') generateStrafeTrainer();
+            else if (mode === 'combo') generateCombo();
+            else if (mode === 'shield-combat') generateShieldCombat();
+            else if (mode === 'wtap') generateWtap();
+            else if (mode === 'cps-tester') generateCpsTester();
+            else if (mode === 'invis-bot') generateInvisBot();
+            else if (mode === 'pot-pvp') generatePotPvP();
+            else if (mode === 'gapple-pvp') generateGapplePvP();
+            else if (mode === 'spleef') generateSpleef();
+            else if (mode === 'sumo') generateSumo();
+            else if (mode === 'archery') generateArchery();
+            else if (mode === 'aim-tracker') generateAimTracker();
+            else if (mode === 'crystal') generateCrystalPvP();
+            else if (mode === 'bed-defend') generateBedDefend();
+            else if (mode === 'bed-attack') generateBedAttack();
+            else if (mode === 'bed-full') generateBedFull();
+            else if (mode === 'mlg-rush') generateMlgRush();
+            else if (mode === 'combo-jump') generateComboJump();
+            else if (mode === 'popup-practice') generatePopupPractice();
+            else if (mode === 'stick-parkour') generateStickParkour();
+            else if (mode === 'godbridge') generateGodbridge();
+            else if (mode === 'water') generateWaterClutch();
+            else if (mode === 'ladder') generateLadderClutch();
+            else if (mode === 'slime-clutch') generateSlimeClutch();
+            else if (mode === 'cobweb-clutch') generateCobwebClutch();
+            else if (mode === 'boat-clutch') generateBoatClutch();
+            else if (mode === 'fireball') generateFireballJump();
+            else if (mode === 'pearl-clutch') generatePearlClutch();
+            else if (mode === 'wall-run') generateWallRun();
+            else if (mode === 'extension') generateExtensionClutch();
+            else if (mode === 'double-extension') generateDoubleExtension();
+            else if (mode === 'block-in') generateBlockIn();
+
+            respawn(); camera.rotation.set(0, 0, 0); 
+        }
+
+        function generateParkour() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-1; x<=1; x++) for(let z=-1; z<=1; z++) createBlock(x, 0, z, 0x44aa44);
+            let currX = 0, currY = 0, currZ = -2;
+            for(let i = 0; i < 40; i++) {
+                let dist = Math.floor(Math.random() * 3) + 2; 
+                let dy = Math.floor(Math.random() * 3) - 1;   
+                let dx = Math.floor(Math.random() * 5) - 2;   
+                currZ -= dist; currY += dy; currX += dx;
+                let color, isCheckpoint = false;
+                if (i > 0 && i % 10 === 0) { color = 0x3366ff; isCheckpoint = true; } 
+                else { color = (i > 30) ? 0xaa4444 : (i > 15) ? 0xaaaa44 : 0x44aa44; }
+                const block = createBlock(currX, currY, currZ, color);
+                block.isCheckpoint = isCheckpoint;
+            }
+            let win1 = createBlock(currX, currY, currZ - 2, 0xffd700); win1.isVictory = true;
+            let win2 = createBlock(currX, currY + 1, currZ - 2, 0xffd700); win2.isVictory = true;
+        }
+
+        function generateBridging() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-1; x<=1; x++) for(let z=-1; z<=1; z++) createBlock(x, 0, z, 0x8b5a2b);
+            for(let x=-3; x<=3; x++) for(let z=-3; z<=3; z++) { let b = createBlock(x, 0, -40 + z, 0x44aa44); b.isVictory = true; }
+        }
+
+        function generateTntJump() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) createBlock(x, 0, z, 0x666666);
+            for(let x=-3; x<=3; x++) for(let z=-3; z<=3; z++) { let b = createBlock(x, 0, -30 + z, 0x44aa44); b.isVictory = true; }
+        }
+
+        function generateBowBoost() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) createBlock(x, 0, z, 0x666666);
+            for(let x=-3; x<=3; x++) for(let z=-3; z<=3; z++) { let b = createBlock(x, 0, -25 + z, 0x44aa44); b.isVictory = true; }
+            hudScore.innerText = `Jump, spin 180, shoot!`;
+        }
+
+        function generateTntRun() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            let layers = [0, -8]; 
+            layers.forEach(y => {
+                for(let x=-8; x<=8; x++) for(let z=-8; z<=8; z++) {
+                    if (Math.sqrt(x*x + z*z) <= 8) createBlock(x, y, z, 0xffcc88); 
+                }
+            });
+            hudScore.innerText = `Keep running!`;
+        }
+
+        function generatePvP() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            targetScore = 5; hudScore.innerText = `Enemies: 5`;
+            for(let x=-10; x<=10; x++) for(let z=-10; z<=10; z++) createBlock(x, 0, z, 0x666666);
+            for(let i=0; i<8; i++) {
+                const x = Math.floor(Math.random() * 16) - 8, z = Math.floor(Math.random() * 16) - 8;
+                if (Math.abs(x) < 3 && Math.abs(z) < 3) continue; 
+                createBlock(x, 1, z, 0xee3333); createBlock(x, 2, z, 0xee3333);
+            }
+            spawnEnemy();
+        }
+
+        function generateStrafeTrainer() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            targetScore = 1; hudScore.innerText = `Kill the Strafer!`;
+            for(let x=-10; x<=10; x++) for(let z=-10; z<=10; z++) createBlock(x, 0, z, 0x666666);
+            let e = new Enemy(0, 2, 5.0); e.health = 500; e.isStrafer = true; enemies.push(e);
+        }
+
+        function generatePotPvP() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            targetScore = 5; hudScore.innerText = `Enemies: 5`;
+            for(let x=-12; x<=12; x++) for(let z=-12; z<=12; z++) createBlock(x, 0, z, 0x55aa55);
+            spawnEnemy();
+        }
+
+        function generateGapplePvP() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            targetScore = 2; hudScore.innerText = `Enemies: 2`;
+            for(let x=-12; x<=12; x++) for(let z=-12; z<=12; z++) createBlock(x, 0, z, 0x44aa44);
+            let e = new Enemy(0, 2, -5.0); e.health = 40; e.dmg = 8; enemies.push(e); 
+        }
+
+        function generateSpleef() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            targetScore = 3; hudScore.innerText = `Bots Left: 3`;
+            for(let x=-15; x<=15; x++) for(let z=-15; z<=15; z++) {
+                createBlock(x, 0, z, 0xffffff, true); 
+                createBlock(x, -5, z, 0xffffff, true); 
+            }
+            for(let i=0; i<3; i++) spawnEnemy();
+        }
+
+        function generateSumo() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            targetScore = 1; hudScore.innerText = `Knock them off!`;
+            for(let x=-7; x<=7; x++) for(let z=-7; z<=7; z++) {
+                if (Math.sqrt(x*x + z*z) <= 7) createBlock(x, 0, z, 0xaa5522);
+            }
+            let e = new Enemy(0, 2.0, -4); e.health = 999; e.speed = 5.0; enemies.push(e); 
+        }
+
+        function generateArchery() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            targetScore = 5; hudScore.innerText = `Targets: 5`;
+            for(let x=-20; x<=20; x++) for(let z=-20; z<=20; z++) createBlock(x, 0, z, 0x55aa55);
+            for(let i=0; i<3; i++) spawnEnemy(true); 
+        }
+
+        function generateCrystalPvP() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            targetScore = 5; hudScore.innerText = `Enemies: 5`;
+            for(let x=-12; x<=12; x++) for(let z=-12; z<=12; z++) createBlock(x, 0, z, 0x110022);
+            for(let i=0; i<2; i++) spawnEnemy();
+        }
+
+        function generateBedDefend() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-3; x<=3; x++) for(let z=-3; z<=5; z++) createBlock(x, 0, z, 0x666666);
+            let myBed1 = createBlock(0, 1, 2, 0xdd2222); myBed1.isPlayerBed = true;
+            let myBed2 = createBlock(0, 1, 3, 0xffffff); myBed2.isPlayerBed = true;
+            for(let z=6; z<=35; z++) createBlock(0, 0, z, 0x8b5a2b);
+            spawnEnemy(false, true); 
+        }
+
+        function generateBedAttack() {
+            spawnPoint.set(0, 2, -20); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-22; z<=-18; z++) createBlock(x, 0, z, 0x666666);
+            for(let x=-4; x<=4; x++) for(let z=-4; z<=4; z++) createBlock(x, 0, z, 0x8b5a2b);
+            let bed1 = createBlock(0, 1, 0, 0xdd2222, true); bed1.isEnemyBed = true;
+            let bed2 = createBlock(0, 1, 1, 0xffffff, true); bed2.isEnemyBed = true;
+            for(let x=-1; x<=1; x++) for(let y=1; y<=2; y++) for(let z=-1; z<=2; z++) {
+                if (!worldBlocks.has(`${x},${y},${z}`)) createBlock(x, y, z, 0xeeeeee, true); 
+            }
+            spawnEnemy(); 
+        }
+
+        function generateBedFull() {
+            spawnPoint.set(0, 2, 20); playerPos.copy(spawnPoint);
+            for(let x=-4; x<=4; x++) for(let z=16; z<=24; z++) createBlock(x, 0, z, 0x44aa44);
+            let myBed1 = createBlock(0, 1, 22, 0x2222dd); myBed1.isPlayerBed = true;
+            let myBed2 = createBlock(0, 1, 23, 0xffffff); myBed2.isPlayerBed = true;
+            for(let x=-1; x<=1; x++) for(let y=1; y<=2; y++) for(let z=21; z<=24; z++) {
+                if (!worldBlocks.has(`${x},${y},${z}`)) createBlock(x, y, z, 0xeeeeee, true); 
+            }
+            for(let x=-4; x<=4; x++) for(let z=-24; z<=-16; z++) createBlock(x, 0, z, 0xdd4444);
+            let bed1 = createBlock(0, 1, -22, 0xdd2222, true); bed1.isEnemyBed = true;
+            let bed2 = createBlock(0, 1, -23, 0xffffff, true); bed2.isEnemyBed = true;
+            for(let x=-1; x<=1; x++) for(let y=1; y<=2; y++) for(let z=-24; z<=-21; z++) {
+                if (!worldBlocks.has(`${x},${y},${z}`)) createBlock(x, y, z, 0xeeeeee, true); 
+            }
+            let e = new Enemy(0, 2.0, -20); e.isBedBot = true; e.blocksLeft = 64; enemies.push(e);
+        }
+
+        function generateMlgRush() {
+            spawnPoint.set(0, 2, 20); playerPos.copy(spawnPoint);
+            for(let z=-20; z<=20; z++) createBlock(0, 0, z, 0x8b5a2b);
+            let bed1 = createBlock(0, 1, -20, 0xdd2222, true); bed1.isEnemyBed = true;
+            let bed2 = createBlock(0, 1, -21, 0xffffff, true); bed2.isEnemyBed = true;
+            let e = new Enemy(0, 2.0, -18); e.kbResist = 0.8; enemies.push(e); 
+        }
+
+        function generateComboJump() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) createBlock(x, 0, z, 0x666666);
+            for(let x=-3; x<=3; x++) for(let z=-3; z<=3; z++) { let b = createBlock(x, 0, -45 + z, 0x44aa44); b.isVictory = true; }
+            hudScore.innerText = `TNT Jump + Fireball Boost!`;
+        }
+
+        function generatePopupPractice() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-5; x<=5; x++) for(let z=-5; z<=5; z++) createBlock(x, 0, z, 0x666666);
+            let e = new Enemy(0, 2.0, -15); e.health = 999; e.speed = 0; enemies.push(e); 
+            e.isArcher = true; 
+            targetScore = 1; hudScore.innerText = `Build & Survive 15s!`;
+        }
+
+        function generateStickParkour() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) createBlock(x, 0, z, 0x666666);
+            
+            for(let x=-3; x<=3; x++) for(let y=0; y<=5; y++) createBlock(x, y, -10, 0x8b5a2b);
+            for(let x=-3; x<=3; x++) for(let y=5; y<=10; y++) createBlock(x, y, 10, 0x8b5a2b);
+            for(let x=-2; x<=2; x++) for(let z=-3; z<=3; z++) { let b = createBlock(x, 15, -25 + z, 0x44aa44); b.isVictory = true; }
+            hudScore.innerText = `Hit walls with Stick!`;
+        }
+
+        function generateGodbridge() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-1; x<=1; x++) for(let z=-1; z<=1; z++) createBlock(x, 0, z, 0x8b5a2b);
+            for(let x=-3; x<=3; x++) for(let z=-3; z<=3; z++) { let b = createBlock(x, 0, -60 + z, 0x44aa44); b.isVictory = true; }
+            hudScore.innerText = `Bridge & Block Fireballs!`;
+        }
+
+        function generateWaterClutch() {
+            spawnPoint.set(0, 40, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) {
+                let b = createBlock(x, 0, z, 0x44aa44); b.isVictory = true;
+            }
+        }
+
+        function generateLadderClutch() {
+            spawnPoint.set(0, 30, 0); playerPos.copy(spawnPoint);
+            createBlock(0, 28, 0, 0x666666);
+            for(let y=0; y<=27; y++) for(let x=-1; x<=1; x++) createBlock(x, y, -3, 0x8b5a2b); 
+            for(let x=-2; x<=2; x++) for(let z=-4; z<=-2; z++) {
+                let b = createBlock(x, -1, z, 0x44aa44); b.isVictory = true;
+            }
+        }
+
+        function generateSlimeClutch() {
+            spawnPoint.set(0, 40, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) createBlock(x, 0, z, 0x666666);
+        }
+
+        function generateCobwebClutch() {
+            spawnPoint.set(0, 40, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) createBlock(x, 0, z, 0x666666);
+        }
+
+        function generateBoatClutch() {
+            spawnPoint.set(0, 40, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) {
+                let b = createBlock(x, 0, z, 0x44aa44); b.isVictory = true; 
+            }
+        }
+
+        function generatePearlClutch() {
+            spawnPoint.set(0, 50, 0); playerPos.copy(spawnPoint);
+            for(let y=20; y<=50; y++) for(let x=-3; x<=3; x++) createBlock(x, y, -30, 0x8b5a2b); 
+            for(let x=-4; x<=4; x++) for(let z=-31; z<=-29; z++) {
+                let b = createBlock(x, 10, z, 0x44aa44); b.isVictory = true; 
+            }
+        }
+
+        function generateExtensionClutch() {
+            spawnPoint.set(0, 20, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) createBlock(x, 18, z, 0x666666);
+            
+            let e = new Enemy(0, 19.0, -1); 
+            e.health = 999; e.dmg = 1; e.kbResist = 1.0; e.speed = 8.0; 
+            enemies.push(e);
+            targetScore = 1; hudScore.innerText = `Survive 10s!`;
+        }
+
+        function generateDoubleExtension() {
+            spawnPoint.set(0, 20, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) createBlock(x, 18, z, 0x666666);
+            
+            let e = new Enemy(0, 19.0, -1); 
+            e.health = 999; e.dmg = 1; e.kbResist = 1.0; e.speed = 8.0; 
+            enemies.push(e);
+            targetScore = 1; hudScore.innerText = `Survive 10s!`;
+        }
+
+        function generateBlockIn() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) createBlock(x, 0, z, 0x666666);
+            for(let y=1; y<=3; y++) {
+                for(let i=-2; i<=2; i++) {
+                    createBlock(i, y, 3, 0x333333); createBlock(i, y, -3, 0x333333);
+                    createBlock(3, y, i, 0x333333); createBlock(-3, y, i, 0x333333);
+                }
+            }
+            let e = new Enemy(0, 2, -2); e.health = 50; e.speed = 6.0; e.dmg = 10; enemies.push(e); 
+            targetScore = 1; hudScore.innerText = `Kill or Trap it!`;
+        }
+
+        function generateFireballJump() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) createBlock(x, 0, z, 0x666666);
+            for(let x=-3; x<=3; x++) for(let z=-3; z<=3; z++) { let b = createBlock(x, 0, -16 + z, 0x44aa44); b.isVictory = true; }
+        }
+
+        function generateElytra() {
+            spawnPoint.set(0, 100, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) createBlock(x, 98, z, 0x666666);
+            let currZ = -20, currY = 80;
+            for(let i=0; i<8; i++) {
+                let dx = (Math.random() - 0.5) * 30; 
+                for(let j=-2; j<=2; j++) {
+                    createBlock(dx+j, currY+2, currZ, 0xffaa00); createBlock(dx+j, currY-2, currZ, 0xffaa00);
+                    createBlock(dx+2, currY+j, currZ, 0xffaa00); createBlock(dx-2, currY+j, currZ, 0xffaa00);
+                }
+                currZ -= 40; currY -= 10; 
+            }
+            for(let x=-5; x<=5; x++) for(let z=-5; z<=5; z++) {
+                let water = createBlock(x, currY - 10, currZ, 0x4444ff);
+                water.isWater = true; water.material.transparent = true; water.material.opacity = 0.6; water.isVictory = true; 
+            }
+        }
+
+        function generateIceBoat() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            let trackZ = 0, currentX = 0;
+            for(let i=0; i<300; i++) {
+                let wave = Math.sin(i / 15) + Math.cos(i / 25) * 1.5;
+                currentX += wave * (1 + (i / 80)); 
+                let shiftX = Math.round(currentX / 2.5); 
+                for(let x=-2; x<=2; x++) {
+                    let b = createBlock(shiftX + x, 0, trackZ, i===299 ? 0xffd700 : 0xaaddff); 
+                    b.material.transparent = true; b.material.opacity = 0.8;
+                    if(i === 299) b.isVictory = true;
+                }
+                if (i > 30 && i % 20 === 0 && i < 290) {
+                    let obsX = Math.floor(Math.random() * 3) - 1; 
+                    createBlock(shiftX + obsX, 1, trackZ, 0xaaddff); createBlock(shiftX + obsX, 2, trackZ, 0xaaddff); 
+                }
+                trackZ -= 1;
+            }
+        }
+
+        function generateIceboatLoop() {
+            spawnPoint.set(25, 2, 0); playerPos.copy(spawnPoint);
+            let p1x = 0, p1z = -60;
+            let p2x = 0, p2z = 60;
+            for (let x = -40; x <= 40; x++) {
+                for (let z = -100; z <= 100; z++) {
+                    let l2 = Math.pow(p2x - p1x, 2) + Math.pow(p2z - p1z, 2);
+                    let t = Math.max(0, Math.min(1, ((x - p1x) * (p2x - p1x) + (z - p1z) * (p2z - p1z)) / l2));
+                    let projX = p1x + t * (p2x - p1x);
+                    let projZ = p1z + t * (p2z - p1z);
+                    let dist = Math.sqrt(Math.pow(x - projX, 2) + Math.pow(z - projZ, 2));
+
+                    if (dist >= 18 && dist <= 28) {
+                        let b = createBlock(x, 0, z, 0xaaddff);
+                        b.material.transparent = true; b.material.opacity = 0.8;
+                        if (dist >= 20 && dist <= 26 && Math.random() < 0.01) {
+                            createBlock(x, 1, z, 0xaaddff); createBlock(x, 2, z, 0xaaddff);
+                        }
+                    }
+                }
+            }
+        }
+
+        function generateSlimeParkour() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-1; x<=1; x++) for(let z=-1; z<=1; z++) createBlock(x, 0, z, 0x44aa44);
+            let cx = 0, cy = 0, cz = -8;
+            for(let i=0; i<15; i++) {
+                for(let sx=-1; sx<=1; sx++) for(let sz=-1; sz<=1; sz++) {
+                    let slime = createBlock(cx+sx, cy, cz+sz, 0x55cc55);
+                    slime.isSlime = true; slime.material.transparent = true; slime.material.opacity = 0.8;
+                }
+                cy -= Math.floor(Math.random() * 5) + 5; 
+                cz -= Math.floor(Math.random() * 8) + 12; 
+            }
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) {
+                let v = createBlock(cx+x, cy, cz-5+z, 0xffd700); v.isVictory = true;
+            }
+        }
+
+        function generateRiptideCourse() {
+            spawnPoint.set(0, 20, 0); playerPos.copy(spawnPoint);
+            for(let x=-1; x<=1; x++) for(let z=-1; z<=1; z++) {
+                let w = createBlock(x, 19, z, 0x4444ff); w.isWater = true; w.material.transparent = true; w.material.opacity = 0.6;
+            }
+            let cx = 0, cy = 30, cz = -30;
+            for(let i=0; i<8; i++) {
+                let w = createBlock(cx, cy, cz, 0x4444ff); w.isWater = true; w.material.transparent = true; w.material.opacity = 0.6;
+                for(let j=-2; j<=2; j++) {
+                    createBlock(cx+j, cy+2, cz, 0xffaa00); createBlock(cx+j, cy-2, cz, 0xffaa00);
+                    createBlock(cx+2, cy+j, cz, 0xffaa00); createBlock(cx-2, cy+j, cz, 0xffaa00);
+                }
+                cy += (Math.random() * 15) - 5; cx += (Math.random() * 30) - 15; cz -= 40;
+            }
+            for(let x=-3; x<=3; x++) for(let z=-3; z<=3; z++) {
+                let v = createBlock(cx+x, cy-15, cz-10+z, 0x4444ff); v.isWater = true; v.isVictory = true;
+                v.material.transparent = true; v.material.opacity = 0.6;
+            }
+        }
+
+        function generateDropper() {
+            spawnPoint.set(0, 100, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) createBlock(x, 90, 2, 0xdd2222);
+            for(let z=-2; z<=2; z++) createBlock(-2, 80, z, 0xdd2222);
+            createBlock(0, 70, 0, 0xdd2222); createBlock(1, 70, 0, 0xdd2222); createBlock(-1, 70, 0, 0xdd2222);
+            for(let x=-4; x<=4; x+=2) for(let z=-4; z<=4; z+=2) createBlock(x, 60, z, 0xdd2222);
+            for(let x=-3; x<=3; x++) { createBlock(x, 50, x, 0xdd2222); createBlock(x, 50, -x, 0xdd2222); }
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) if(Math.abs(x)>0 || Math.abs(z)>0) createBlock(x, 40, z, 0xdd2222);
+            for(let x=-3; x<=3; x++) { createBlock(x, 30, 3, 0xdd2222); createBlock(x, 30, -3, 0xdd2222); }
+            createBlock(0, 20, 0, 0xdd2222); createBlock(0, 20, 1, 0xdd2222); createBlock(0, 20, -1, 0xdd2222);
+            
+            let w = createBlock(0, 5, 0, 0x4444ff);
+            w.isWater = true; w.material.transparent = true; w.material.opacity = 0.6; w.isVictory = true;
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) {
+                if (x !== 0 || z !== 0) createBlock(x, 4, z, 0x333333);
+            }
+        }
+
+        function generateNeo() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-1; x<=1; x++) for(let z=-1; z<=1; z++) createBlock(x, 0, z, 0x44aa44);
+            for(let z=-2; z>=-25; z--) {
+                createBlock(0, 0, z, 0x44aa44);
+                if (z % 6 === -2 && z < -3) { createBlock(0, 1, z, 0x8b5a2b); createBlock(0, 2, z, 0x8b5a2b); }
+            }
+            for(let x=-1; x<=1; x++) { let b = createBlock(x, 0, -26, 0xffd700); b.isVictory = true; }
+        }
+
+        function generateCombo() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-10; x<=10; x++) for(let z=-10; z<=10; z++) createBlock(x, 0, z, 0x666666);
+            let e = new Enemy(0, 2, -5); e.health = 500; e.isComboBot = true; e.kbResist = -0.5; 
+            enemies.push(e);
+            targetScore = 1; hudScore.innerText = `Keep it in the air!`;
+        }
+
+        function generateShieldCombat() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            targetScore = 3; hudScore.innerText = `Enemies: 3`;
+            for(let x=-10; x<=10; x++) for(let z=-10; z<=10; z++) createBlock(x, 0, z, 0x666666);
+            spawnEnemy();
+        }
+
+        function generateWtap() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            targetScore = 1; hudScore.innerText = `Release & Press W to hit hard!`; 
+            for(let x=-10; x<=10; x++) for(let z=-10; z<=10; z++) createBlock(x, 0, z, 0x666666);
+            let e = new Enemy(0, 2, -5); e.health = 500; e.speed = 3.5; enemies.push(e);
+        }
+
+        function generateCpsTester() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-2; x<=2; x++) for(let z=-2; z<=2; z++) createBlock(x, 0, z, 0x666666);
+            hudScore.innerText = `Click as fast as you can!`;
+        }
+
+        function generateInvisBot() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            targetScore = 3; hudScore.innerText = `Track the footprints!`;
+            for(let x=-10; x<=10; x++) for(let z=-10; z<=10; z++) createBlock(x, 0, z, 0xaaaaaa); 
+            spawnEnemy();
+        }
+
+        function generateAimTracker() {
+            spawnPoint.set(0, 2, 0); playerPos.copy(spawnPoint);
+            for(let x=-5; x<=5; x++) for(let z=-5; z<=5; z++) createBlock(x, 0, z, 0x666666);
+            targetScore = 10; hudScore.innerText = `Targets: 10`;
+            for(let i=0; i<10; i++) {
+                let tx = (Math.random() - 0.5) * 40; let ty = 5 + Math.random() * 15; let tz = -10 - Math.random() * 20;
+                flyingTargets.push(new FlyingTarget(tx, ty, tz));
+            }
+        }
+
+        function generateWallRun() {
+            spawnPoint.set(0, 30, 0); playerPos.copy(spawnPoint);
+            createBlock(0, 28, 0, 0x666666);
+            for(let y=10; y<=30; y++) for(let z=-15; z<=5; z++) createBlock(3, y, z, 0x8b5a2b);
+            for(let x=-1; x<=2; x++) for(let z=-16; z<=-14; z++) {
+                let b = createBlock(x, 15, z, 0x44aa44); b.isVictory = true;
+            }
+        }
+
+        // --- Entities ---
+        class Enemy {
+            constructor(x, startY = 2.0, z) {
+                this.mesh = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.8, 0.8), new THREE.MeshLambertMaterial({ color: 0x33ee33 }));
+                this.mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(this.mesh.geometry), new THREE.LineBasicMaterial({ color: 0x003300, linewidth: 2 })));
+                this.mesh.position.set(x, startY, z); this.mesh.isEnemy = true; this.mesh.parentEnemy = this;
+                scene.add(this.mesh);
+                
+                this.speed = currentMode === 'archery' ? 2.0 : 4.5; 
+                this.dmg = 4;
+                this.lastAttack = 0; this.lastBlockPlaced = 0;
+                this.health = 20; this.velocity = new THREE.Vector3();
+                this.isGrounded = false; this.isBedBot = false; this.blocksLeft = 0; this.kbResist = 0;
+                this.isStrafer = false; this.strafeTimer = 0; this.strafeDir = 1;
+                this.hasShield = false; this.shieldTimer = 0;
+                this.isInvisible = currentMode === 'invis-bot';
+                this.isArcher = false; 
+            }
+
+            takeHit(dir, dmg, kb) {
+                this.health -= dmg;
+                let actualKb = kb * (1 - this.kbResist); 
+                this.velocity.x = dir.x * actualKb; this.velocity.y = actualKb * 0.5; this.velocity.z = dir.z * actualKb;
+
+                this.mesh.material.color.setHex(0xff0000);
+                setTimeout(() => { if (this.mesh && this.health > 0) this.mesh.material.color.setHex(0x33ee33); }, 150);
+
+                if (this.health <= 0) {
+                    this.destroy();
+                    if (['pvp', 'archery', 'crystal', 'sumo', 'block-in', 'pot-pvp', 'spleef', 'gapple-pvp', 'strafe-trainer', 'shield-combat', 'invis-bot'].includes(currentMode)) {
+                        targetScore--; hudScore.innerText = `Remaining: ${targetScore}`;
+                        if (targetScore > 0 && currentMode !== 'strafe-trainer') spawnEnemy(currentMode === 'archery');
+                        else showVictory("Wave Cleared!");
+                    } else if (currentMode === 'bed-defend') showVictory("Defense Successful!");
+                    else if (currentMode === 'bed-attack') setTimeout(() => { if (currentMode === 'bed-attack') spawnEnemy(); }, 3000);
+                    else if (currentMode === 'bed-full' || currentMode === 'mlg-rush') {
+                        setTimeout(() => {
+                            if (currentMode === 'bed-full' || currentMode === 'mlg-rush') {
+                                let e = new Enemy(0, 2.0, currentMode === 'mlg-rush' ? -18 : -20);
+                                if (currentMode === 'mlg-rush') e.kbResist = 0.8;
+                                else { e.isBedBot = true; e.blocksLeft = 64; }
+                                enemies.push(e);
+                            }
+                        }, 3000);
+                    }
+                }
+            }
+
+            update(delta) {
+                this.velocity.y -= 25 * delta;
+                let oldY = this.mesh.position.y; this.mesh.position.y += this.velocity.y * delta;
+                if (checkCollision(this.mesh.position)) {
+                    this.mesh.position.y = oldY; if (this.velocity.y < 0) this.isGrounded = true; this.velocity.y = 0;
+                } else this.isGrounded = false;
+
+                this.velocity.x -= this.velocity.x * 8 * delta; this.velocity.z -= this.velocity.z * 8 * delta; 
+
+                let oldX = this.mesh.position.x; this.mesh.position.x += this.velocity.x * delta;
+                let hitWallX = checkCollision(this.mesh.position);
+                if (hitWallX) { this.mesh.position.x = oldX; this.velocity.x = 0; }
+
+                let oldZ = this.mesh.position.z; this.mesh.position.z += this.velocity.z * delta;
+                let hitWallZ = checkCollision(this.mesh.position);
+                if (hitWallZ) { this.mesh.position.z = oldZ; this.velocity.z = 0; }
+
+                if (this.isInvisible) {
+                    this.mesh.material.transparent = true; this.mesh.material.opacity = 0;
+                    this.mesh.children[0].material.transparent = true; this.mesh.children[0].material.opacity = 0;
+                    if (Math.random() < 0.15 && this.isGrounded) spawnParticle(new THREE.Vector3(this.mesh.position.x, 0.5, this.mesh.position.z), 0xdddddd, 0.4); 
+                }
+                
+                if (currentMode === 'shield-combat') {
+                    this.shieldTimer -= delta;
+                    if (this.shieldTimer <= 0 && !this.hasShield) {
+                        this.hasShield = true;
+                        this.shieldTimer = 2.0 + Math.random() * 2.0; 
+                    } else if (this.shieldTimer <= 0 && this.hasShield) {
+                        this.hasShield = false;
+                        this.shieldTimer = 1.0 + Math.random() * 3.0; 
+                    }
+                    if (this.hasShield) this.mesh.material.color.setHex(0x8b5a2b); 
+                    else this.mesh.material.color.setHex(0x33ee33); 
+                }
+
+                if ((hitWallX || hitWallZ) && this.isGrounded) { this.velocity.y = 8.0; this.isGrounded = false; }
+
+                if (this.mesh.position.y < -15) this.takeHit(new THREE.Vector3(), 1000, 0);
+
+                if (this.isArcher) {
+                    let now = performance.now();
+                    this.mesh.lookAt(playerPos.x, this.mesh.position.y, playerPos.z);
+                    if (now - this.lastAttack > 1500) {
+                        let dirToPlayer = new THREE.Vector3().subVectors(playerPos, this.mesh.position).normalize();
+                        dirToPlayer.y += 0.2; 
+                        projectiles.push(new Projectile(this.mesh.position.clone().add(new THREE.Vector3(0,1,0)).addScaledVector(dirToPlayer, 1), dirToPlayer, 'arrow'));
+                        this.lastAttack = now;
+                    }
+                    return; 
+                }
+
+                let targetX = playerPos.x, targetZ = playerPos.z, targetY = playerPos.y;
+
+                if (currentMode === 'bed-defend' || currentMode === 'bed-full' || currentMode === 'mlg-rush') {
+                    let bed1 = worldBlocks.get('0,1,22'), bed2 = worldBlocks.get('0,1,23');
+                    if (currentMode === 'bed-defend') { bed1 = worldBlocks.get('0,1,2'); bed2 = worldBlocks.get('0,1,3'); }
+                    if (currentMode === 'mlg-rush') { bed1 = null; bed2 = null; } 
+                    
+                    if (bed1 || bed2) {
+                        targetX = 0; targetZ = currentMode === 'bed-defend' ? 2.5 : 22.5; targetY = 1;
+                        let distToBed = Math.sqrt((targetX - this.mesh.position.x)**2 + (targetZ - this.mesh.position.z)**2);
+                        if (distToBed < 2.0 && Math.abs(this.mesh.position.y - targetY) < 2) {
+                            let now = performance.now();
+                            if (now - this.lastAttack > 800) {
+                                if (bed1) removeBlock(bed1); if (bed2) removeBlock(bed2);
+                                showVictory("Your Bed was Destroyed!", true); return;
+                            }
+                        }
+                    } else if (currentMode !== 'bed-defend') { targetX = playerPos.x; targetZ = playerPos.z; targetY = playerPos.y; }
+                }
+
+                if (currentMode === 'spleef') {
+                    let distToPlayer = Math.sqrt((playerPos.x - this.mesh.position.x)**2 + (playerPos.z - this.mesh.position.z)**2);
+                    if (distToPlayer < 6.0) {
+                        let now = performance.now();
+                        if (now - this.lastBlockPlaced > 400) { 
+                            let dirToPlayer = new THREE.Vector3(playerPos.x - this.mesh.position.x, 0, playerPos.z - this.mesh.position.z).normalize();
+                            let targetBlockX = Math.round(this.mesh.position.x + dirToPlayer.x * 1.5);
+                            let targetBlockZ = Math.round(this.mesh.position.z + dirToPlayer.z * 1.5);
+                            let targetBlockY = Math.round(this.mesh.position.y - 0.5); 
+                            
+                            let b = worldBlocks.get(`${targetBlockX},${targetBlockY},${targetBlockZ}`);
+                            if (b) { removeBlock(b); this.lastBlockPlaced = now; }
+                        }
+                    }
+                }
+
+                if (Math.abs(this.velocity.x) < 2 && Math.abs(this.velocity.z) < 2) {
+                    let dx = targetX - this.mesh.position.x, dz = targetZ - this.mesh.position.z, dy = targetY - this.mesh.position.y;
+                    let dist2D = Math.sqrt(dx*dx + dz*dz);
+                    
+                    if (dist2D > 1.2 || Math.abs(dy) > 2.0) {
+                        if (dist2D > 1.2) {
+                            let vx = (dx / dist2D) * this.speed * delta, vz = (dz / dist2D) * this.speed * delta;
+                            
+                            if (this.isStrafer) {
+                                this.strafeTimer -= delta;
+                                if (this.strafeTimer <= 0) {
+                                    this.strafeDir = Math.random() > 0.5 ? 1 : -1;
+                                    this.strafeTimer = 0.5 + Math.random() * 1.5; 
+                                }
+                                let dirToPlayer = new THREE.Vector3(dx, 0, dz).normalize();
+                                let rightVec = new THREE.Vector3(-dirToPlayer.z, 0, dirToPlayer.x);
+                                vx += rightVec.x * this.strafeDir * this.speed * delta * 2; 
+                                vz += rightVec.z * this.strafeDir * this.speed * delta * 2;
+                            }
+
+                            if (this.isBedBot && this.isGrounded && this.blocksLeft > 0) {
+                                let dirAhead = new THREE.Vector3(dx, 0, dz).normalize();
+                                let bX = Math.round(this.mesh.position.x + dirAhead.x * 0.8), bZ = Math.round(this.mesh.position.z + dirAhead.z * 0.8);
+                                let bY = Math.floor(this.mesh.position.y - 0.5); 
+                                if (!worldBlocks.has(`${bX},${bY},${bZ}`) && !worldBlocks.has(`${bX},${bY+1},${bZ}`)) {
+                                    let now = performance.now();
+                                    if (now - this.lastBlockPlaced > 400) {
+                                        createBlock(bX, bY, bZ, 0x8b5a2b, true); this.lastBlockPlaced = now; this.blocksLeft--;
+                                    }
+                                    vx = 0; vz = 0; 
+                                }
+                            }
+                            this.velocity.x += vx * 8; this.velocity.z += vz * 8;
+                        }
+                    } else if (!['bed-defend', 'spleef'].includes(currentMode)) { 
+                        let now = performance.now();
+                        if (now - this.lastAttack > 800) { 
+                            if (currentMode !== 'sumo' && !this.isComboBot) takeDamage(this.dmg); 
+                            if (currentMode === 'sumo' || currentMode === 'extension' || currentMode === 'double-extension') {
+                                let pushDir = new THREE.Vector3().subVectors(playerPos, this.mesh.position).normalize();
+                                pushDir.y = 0.5; pushDir.normalize();
+                                let kbForce = 12;
+                                if (currentMode === 'extension') kbForce = 25;
+                                if (currentMode === 'double-extension') kbForce = 38;
+                                velocity.addScaledVector(pushDir, kbForce); 
+                            }
+                            this.lastAttack = now; 
+                        }
+                    }
+                }
+            }
+            destroy() { scene.remove(this.mesh); const i = enemies.indexOf(this); if (i > -1) enemies.splice(i, 1); }
+        }
+
+        class FlyingTarget {
+            constructor(x, y, z) {
+                this.mesh = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshLambertMaterial({ color: 0xffaa00 }));
+                this.mesh.position.set(x, y, z); this.mesh.isEnemy = true; this.mesh.parentEnemy = this; 
+                scene.add(this.mesh);
+                
+                this.startX = x; this.startY = y; this.startZ = z;
+                this.timeOffset = Math.random() * 100; this.health = 1;
+            }
+            takeHit(dir, dmg, kb) {
+                this.health -= dmg;
+                if (this.health <= 0) {
+                    scene.remove(this.mesh); const i = flyingTargets.indexOf(this); if (i > -1) flyingTargets.splice(i, 1);
+                    targetScore--; hudScore.innerText = `Targets: ${targetScore}`;
+                    if (targetScore <= 0) showVictory("All Targets Destroyed!");
+                }
+            }
+            update(delta) {
+                let t = performance.now() / 1000 + this.timeOffset;
+                this.mesh.position.x = this.startX + Math.sin(t * 2) * 4;
+                this.mesh.position.y = this.startY + Math.cos(t * 1.5) * 2;
+                this.mesh.position.z = this.startZ + Math.sin(t * 1.2) * 3;
+            }
+        }
+
+        class EndCrystal {
+            constructor(x, y, z) {
+                const mat = new THREE.MeshBasicMaterial({ color: 0xff00ff, wireframe: true });
+                this.mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.5), mat);
+                this.mesh.position.set(x, y + 0.5, z); this.mesh.isCrystal = true; this.mesh.parentCrystal = this;
+                scene.add(this.mesh); crystals.push(this);
+            }
+            update(delta) { this.mesh.rotation.y += 2.0 * delta; this.mesh.rotation.x += 1.0 * delta; }
+            explode() {
+                scene.remove(this.mesh); const i = crystals.indexOf(this); if (i > -1) crystals.splice(i, 1);
+                spawnParticle(this.mesh.position, 0xff00ff, 3.0);
+                
+                const explodeRadius = 8;
+                const distToPlayer = playerPos.distanceTo(this.mesh.position);
+                if (distToPlayer < explodeRadius) {
+                    const force = (explodeRadius - distToPlayer) * 5; 
+                    const pushDir = new THREE.Vector3().subVectors(playerPos, this.mesh.position).normalize();
+                    pushDir.y += 0.5; pushDir.normalize(); velocity.addScaledVector(pushDir, force);
+                    takeDamage(Math.floor((explodeRadius - distToPlayer) * 3));
+                }
+                enemies.forEach(enemy => {
+                    const dist = enemy.mesh.position.distanceTo(this.mesh.position);
+                    if (dist < explodeRadius) {
+                        const pushDir = new THREE.Vector3().subVectors(enemy.mesh.position, this.mesh.position).normalize();
+                        pushDir.y += 0.5; pushDir.normalize(); enemy.takeHit(pushDir, 15, (explodeRadius - dist) * 4);
+                    }
+                });
+            }
+        }
+
+        class Projectile {
+            constructor(pos, dir, type) {
+                this.type = type; this.active = true; this.startTime = performance.now();
+                if (type === 'fireball' || type === 'wind_charge') {
+                    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8), new THREE.MeshBasicMaterial({ color: type==='fireball'?0xffaa00:0xddffff }));
+                    this.velocity = dir.multiplyScalar(25);
+                } else if (type === 'arrow') {
+                    this.mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+                    this.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); this.velocity = dir.multiplyScalar(40); 
+                } else if (type === 'pearl') {
+                    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshBasicMaterial({ color: 0x00ffaa }));
+                    this.velocity = dir.multiplyScalar(35);
+                }
+                this.mesh.position.copy(pos); scene.add(this.mesh);
+            }
+            update(delta) {
+                if (!this.active) return;
+                if (this.type === 'arrow' || this.type === 'pearl') {
+                    this.velocity.y -= 15 * delta; 
+                    if (this.type === 'arrow') this.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), this.velocity.clone().normalize());
+                }
+                this.mesh.position.addScaledVector(this.velocity, delta);
+                
+                const bx = Math.round(this.mesh.position.x), by = Math.round(this.mesh.position.y), bz = Math.round(this.mesh.position.z);
+                
+                if (this.type === 'arrow' && currentMode === 'bow-boost') {
+                    let dist = playerPos.distanceTo(this.mesh.position);
+                    if (dist < 1.2 && performance.now() - this.startTime > 100) { 
+                        let pushDir = this.velocity.clone().normalize();
+                        pushDir.y += 0.5; pushDir.normalize();
+                        velocity.addScaledVector(pushDir, 35);
+                        this.active = false; scene.remove(this.mesh);
+                        spawnParticle(this.mesh.position, 0xffffff, 2.0);
+                        return;
+                    }
+                }
+
+                if (worldBlocks.has(`${bx},${by},${bz}`) || this.mesh.position.y < -15) {
+                    if (this.type === 'fireball' || this.type === 'wind_charge') this.explode();
+                    else if (this.type === 'pearl') this.teleport();
+                    else this.stick(); 
+                }
+
+                if (this.type === 'arrow' || this.type === 'wind_charge') {
+                    enemies.forEach(enemy => {
+                        if (this.active && enemy.mesh.position.distanceTo(this.mesh.position) < 1.2) {
+                            if (this.type === 'arrow') enemy.takeHit(this.velocity.clone().normalize(), 8, 5); 
+                            if (this.type === 'wind_charge') this.explode();
+                            if (this.type === 'arrow') { this.active = false; scene.remove(this.mesh); }
+                        }
+                    });
+                }
+            }
+            explode() {
+                this.active = false; scene.remove(this.mesh);
+                const dist = playerPos.distanceTo(this.mesh.position);
+                
+                if (this.type === 'fireball' && dist < 6) { 
+                    const pushDir = new THREE.Vector3().subVectors(playerPos, this.mesh.position).normalize();
+                    pushDir.y += 0.6; pushDir.normalize(); velocity.addScaledVector(pushDir, (6 - dist) * 4);
+                } else if (this.type === 'wind_charge' && dist < 5) {
+                    const pushDir = new THREE.Vector3().subVectors(playerPos, this.mesh.position).normalize();
+                    pushDir.y = 1.5; pushDir.normalize(); 
+                    velocity.addScaledVector(pushDir, (5 - dist) * 8);
+                    highestY = playerPos.y; 
+                }
+
+                if (this.type === 'wind_charge') {
+                    enemies.forEach(enemy => {
+                        const edist = enemy.mesh.position.distanceTo(this.mesh.position);
+                        if (edist < 5) {
+                            const pushDir = new THREE.Vector3().subVectors(enemy.mesh.position, this.mesh.position).normalize();
+                            pushDir.y = 1.5; pushDir.normalize(); enemy.takeHit(pushDir, 1, (5 - edist) * 6);
+                        }
+                    });
+                }
+                spawnParticle(this.mesh.position, this.type==='fireball'?0xff5500:0xddffff, 1.5);
+            }
+            teleport() {
+                this.active = false; scene.remove(this.mesh);
+                if (this.mesh.position.y >= -15) {
+                    playerPos.copy(this.mesh.position); playerPos.y += 1.0; 
+                    velocity.set(0,0,0); highestY = playerPos.y; 
+                    spawnParticle(this.mesh.position, 0x00ffaa, 1.0);
+                }
+            }
+            stick() { this.active = false; }
+        }
+
+        function spawnParticle(pos, colorHex, size=1.5) {
+            const exp = new THREE.Mesh(new THREE.SphereGeometry(size, 16, 16), new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.8 }));
+            exp.position.copy(pos); scene.add(exp);
+            let scale = 1;
+            const fade = setInterval(() => {
+                scale += 0.2; exp.scale.set(scale, scale, scale); exp.material.opacity -= 0.1;
+                if (exp.material.opacity <= 0) { clearInterval(fade); scene.remove(exp); }
+            }, 30);
+        }
+
+        function spawnProjectile(type) {
+            const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+            projectiles.push(new Projectile(camera.position.clone().addScaledVector(dir, 1), dir, type));
+        }
+
+        function spawnEnemy(far = false, bedBridge = false) {
+            let x = 0, z = 0;
+            if (bedBridge) { z = 28; } 
+            else {
+                let found = false, attempts = 0;
+                while (!found && attempts < 50) {
+                    if (far) { x = Math.floor(Math.random() * 30) - 15; z = Math.floor(Math.random() * 30) - 15; } 
+                    else { x = Math.floor(Math.random() * 16) - 8; z = Math.floor(Math.random() * 16) - 8; }
+                    let tooClose = Math.abs(x - playerPos.x) < 3 && Math.abs(z - playerPos.z) < 3;
+                    let inWall = worldBlocks.has(`${x},1,${z}`) || worldBlocks.has(`${x},2,${z}`);
+                    if (!tooClose && !inWall) found = true;
+                    attempts++;
+                }
+            }
+            enemies.push(new Enemy(x, 2.0, z));
+        }
+
+        // --- Main Game Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = performance.now();
+            const delta = Math.min((time - prevTime) / 1000, 0.1); 
+
+            if (controls.isLocked) {
+                
+                if (rightClickHeld) {
+                    let selectedItemKey = currentInventory[selectedSlotIndex];
+                    if (selectedItemKey === 'gapple') {
+                        eatingTimer += delta;
+                        hudScore.innerText = `Eating... ${Math.floor((eatingTimer/1.5)*100)}%`;
+                        if (Math.random() < 0.2) spawnParticle(playerPos, 0xffaa00, 0.3);
+                        if (eatingTimer >= 1.5) {
+                            playerHealth = Math.min(maxHealth, playerHealth + 4); hudHealth.innerText = playerHealth;
+                            regenTimer = 5.0; eatingTimer = 0; rightClickHeld = false; 
+                            hudScore.innerText = `Gapple Consumed!`;
+                            spawnParticle(playerPos, 0xffff00, 1.5);
+                        }
+                    } else {
+                        eatingTimer = 0; attemptRightClick(time); 
+                    }
+                } else {
+                    if (currentInventory[selectedSlotIndex] === 'gapple' && eatingTimer > 0) {
+                        eatingTimer = 0; hudScore.innerText = ''; 
+                    }
+                }
+
+                if (regenTimer > 0) {
+                    regenTimer -= delta;
+                    if (Math.floor((regenTimer + delta)*2) !== Math.floor(regenTimer*2)) { 
+                        playerHealth = Math.min(maxHealth, playerHealth + 1); hudHealth.innerText = playerHealth;
+                    }
+                }
+
+                // Handle Hand Animation
+                if (swingProgress > 0) {
+                    swingProgress -= delta * 6.0;
+                    if (swingProgress < 0) swingProgress = 0;
+                    handGroup.rotation.x = Math.sin(swingProgress * Math.PI) * -1.2;
+                } else {
+                    let spd = Math.sqrt(velocity.x*velocity.x + velocity.z*velocity.z);
+                    if (isGrounded && spd > 2.0) {
+                        handGroup.position.y = -0.4 + Math.sin(time / 150) * 0.05;
+                        handGroup.position.x = 0.4 + Math.cos(time / 300) * 0.05;
+                    } else {
+                        handGroup.position.y += (-0.4 - handGroup.position.y) * 0.1;
+                        handGroup.position.x += (0.4 - handGroup.position.x) * 0.1;
+                    }
+                    handGroup.rotation.x = 0;
+                }
+
+                const forward = new THREE.Vector3(); camera.getWorldDirection(forward); forward.y = 0; forward.normalize();
+                const right = new THREE.Vector3(); right.crossVectors(forward, camera.up).normalize();
+
+                direction.set(0, 0, 0);
+                if (moveForward) direction.add(forward); if (moveBackward) direction.sub(forward);
+                if (moveRight) direction.add(right); if (moveLeft) direction.sub(right);
+                direction.normalize();
+
+                if (currentMode === 'cps-tester') {
+                    clickTimes = clickTimes.filter(t => time - t < 1000);
+                    hudScore.innerText = `CPS: ${clickTimes.length}`;
+                }
+
+                let friction = currentMode.includes('iceboat') ? 1.0 : 12.0;
+                velocity.x -= velocity.x * friction * delta; velocity.z -= velocity.z * friction * delta;
+
+                let baseSpeed = isSneaking ? 25.0 : (currentMode.includes('iceboat') ? 20.0 : 60.0);
+                if (playerShieldActive) baseSpeed = 15.0; // Shield massively slows movement
+                let speed = isSprinting ? baseSpeed * 1.5 : baseSpeed;
+                if (direction.lengthSq() > 0) { velocity.x += direction.x * speed * delta; velocity.z += direction.z * speed * delta; }
+
+                if (rocketBoostTimer > 0) {
+                    rocketBoostTimer -= delta; if (rocketBoostTimer < 0) rocketBoostTimer = 0;
+                    const boostDir = new THREE.Vector3(); camera.getWorldDirection(boostDir);
+                    velocity.addScaledVector(boostDir, (40.0 * (rocketBoostTimer / 5.0)) * delta); 
+                    if (Math.random() < 0.3) spawnParticle(playerPos.clone().addScaledVector(boostDir, -1), 0xffffff, 0.5);
+                }
+
+                let onLadder = checkLadderCollision(playerPos);
+                if (onLadder) {
+                    highestY = playerPos.y; isGliding = false;
+                    velocity.y = 0; velocity.x -= velocity.x * 20.0 * delta; velocity.z -= velocity.z * 20.0 * delta;
+                    if (moveForward) velocity.y = 6.0; else if (!isSneaking) velocity.y = -3.0; 
+                } else if (isGliding) {
+                    velocity.y -= velocity.y * 3.0 * delta; velocity.x -= velocity.x * 1.5 * delta; velocity.z -= velocity.z * 1.5 * delta;
+                    const glideDir = new THREE.Vector3(); camera.getWorldDirection(glideDir);
+                    velocity.addScaledVector(glideDir, (30.0 + (glideDir.y < 0 ? Math.abs(glideDir.y) * 50.0 : -15.0)) * delta);
+                    if (velocity.lengthSq() > 3600) velocity.normalize().multiplyScalar(60);
+                } else {
+                    velocity.y -= 25.0 * delta; 
+                }
+
+                if (playerPos.y > highestY && !isGrounded && !onLadder) highestY = playerPos.y;
+                if (jumpPressed && canJump && !onLadder) { velocity.y = 9.0; canJump = false; isGrounded = false; }
+
+                const oldX = playerPos.x; playerPos.x += velocity.x * delta;
+                if ((isSneaking && isGrounded && !hasSupport(playerPos)) || checkCollision(playerPos)) { playerPos.x = oldX; velocity.x = 0; }
+                const oldZ = playerPos.z; playerPos.z += velocity.z * delta;
+                if ((isSneaking && isGrounded && !hasSupport(playerPos)) || checkCollision(playerPos)) { playerPos.z = oldZ; velocity.z = 0; }
+                
+                if (currentMode === 'godbridge') {
+                    if (time - modeTimer > 3000) { 
+                        modeTimer = time;
+                        let fireDir = new THREE.Vector3((Math.random() - 0.5) * 0.2, -0.1, 1).normalize();
+                        let firePos = playerPos.clone().add(new THREE.Vector3(0, 5, -20));
+                        projectiles.push(new Projectile(firePos, fireDir, 'fireball'));
+                    }
+                }
+
+                let pBX = Math.round(playerPos.x), pBY = Math.round(playerPos.y), pBZ = Math.round(playerPos.z);
+                let b1 = worldBlocks.get(`${pBX},${pBY},${pBZ}`);
+                let b2 = worldBlocks.get(`${pBX},${Math.round(playerPos.y - 0.5)},${pBZ}`);
+                
+                if ((b1 && b1.isWater) || (b2 && b2.isWater)) {
+                    highestY = playerPos.y; 
+                    if ((b1 && b1.isVictory) || (b2 && b2.isVictory)) showVictory("Course Complete!");
+                } else if ((b1 && b1.isCobweb) || (b2 && b2.isCobweb)) {
+                    highestY = playerPos.y;
+                    velocity.y = Math.max(velocity.y, -2.0); 
+                    velocity.x *= 0.5; velocity.z *= 0.5;
+                    if ((b1 && b1.isVictory) || (b2 && b2.isVictory)) showVictory("Course Complete!");
+                }
+                
+                const oldY = playerPos.y; playerPos.y += velocity.y * delta;
+                
+                if (checkCollision(playerPos)) {
+                    playerPos.y = oldY;
+                    if (velocity.y < 0) { 
+                        let fallDist = highestY - playerPos.y; isGliding = false; 
+
+                        let footX = Math.round(playerPos.x), footY = Math.round(playerPos.y - 0.6), footZ = Math.round(playerPos.z);
+                        let blockUnder = worldBlocks.get(`${footX},${footY},${footZ}`);
+
+                        if (blockUnder && blockUnder.isSlime) {
+                            velocity.y = Math.min(fallDist * 1.5, 30); 
+                            highestY = playerPos.y;
+                            if (blockUnder.isVictory) showVictory("Course Complete!");
+                        } else {
+                            isGrounded = true; canJump = true;
+
+                            if (currentMode === 'tnt-run') {
+                                if (blockUnder && !blockUnder.isDecaying) {
+                                    blockUnder.isDecaying = true; blockUnder.decayStart = time;
+                                    blockUnder.material = blockUnder.material.clone(); 
+                                    tntBlocks.push({ mesh: blockUnder, timer: 500, start: time, isTntRun: true });
+                                }
+                            }
+
+                            if (blockUnder && blockUnder.isBoat) {
+                                highestY = playerPos.y; 
+                            }
+
+                            if (fallDist > 4 && (!blockUnder || (!blockUnder.isWater && !blockUnder.isCobweb && !blockUnder.isSlime && !blockUnder.isBoat)) && !['parkour', 'bridging', 'elytra', 'iceboat', 'ladder', 'tnt-jump', 'tnt-run', 'bow-boost', 'pearl-clutch'].includes(currentMode)) {
+                                takeDamage(Math.floor((fallDist - 3) * 2));
+                            }
+                            highestY = playerPos.y;
+                            
+                            if (playerHealth > 0) {
+                                if (blockUnder && blockUnder.isVictory) showVictory("Course Complete!");
+                            }
+                            velocity.y = 0;
+                        }
+                    } else {
+                        velocity.y = 0;
+                    }
+                } else { if (!onLadder) { isGrounded = false; canJump = false; } }
+
+                camera.position.copy(playerPos); camera.position.y += isSneaking ? 1.4 : 1.6;
+
+                if (currentMode === 'parkour') {
+                    const fX = Math.round(playerPos.x), fY = Math.round(playerPos.y - 0.1), fZ = Math.round(playerPos.z);
+                    const bUnder = worldBlocks.get(`${fX},${fY},${fZ}`);
+                    if (bUnder && bUnder.isCheckpoint && spawnPoint.z > bUnder.position.z) { spawnPoint.copy(bUnder.position); spawnPoint.y += 2; }
+                } else if (currentMode === 'extension' || currentMode === 'double-extension' || currentMode === 'tnt-run' || currentMode === 'popup-practice') {
+                    let elapsed = time - modeTimer;
+                    let targetTime = currentMode === 'popup-practice' ? 15 : 10;
+                    if (currentMode === 'tnt-run') targetTime = 999;
+                    hudScore.innerText = `Survive: ${Math.max(0, targetTime - Math.floor(elapsed/1000))}s`;
+                    if (elapsed > targetTime * 1000 && playerHealth > 0 && playerPos.y > -5 && currentMode !== 'tnt-run') showVictory("Survived!");
+                }
+
+                if (playerPos.y < -15) {
+                    if (currentMode === 'sumo' || currentMode.includes('extension') || currentMode === 'block-in' || currentMode === 'tnt-run') showVictory("You fell into the void!", true);
+                    else respawn();
+                }
+            }
+
+            enemies.forEach(e => e.update(delta));
+            crystals.forEach(c => c.update(delta));
+            flyingTargets.forEach(f => f.update(delta));
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                projectiles[i].update(delta); if (!projectiles[i].active && projectiles[i].type !== 'arrow') projectiles.splice(i, 1);
+            }
+            for (let i = tntBlocks.length - 1; i >= 0; i--) {
+                let t = tntBlocks[i];
+                if (time - t.start > t.timer) {
+                    scene.remove(t.mesh); worldBlocks.delete(`${Math.round(t.mesh.position.x)},${Math.round(t.mesh.position.y)},${Math.round(t.mesh.position.z)}`);
+                    if (!t.isTntRun) {
+                        spawnParticle(t.mesh.position, 0xff5500, 3.0);
+                        let dist = playerPos.distanceTo(t.mesh.position);
+                        if (dist < 8) {
+                            let pushDir = new THREE.Vector3().subVectors(playerPos, t.mesh.position).normalize();
+                            pushDir.y += 0.8; pushDir.normalize(); velocity.addScaledVector(pushDir, (8 - dist) * 7);
+                        }
+                    } else spawnParticle(t.mesh.position, 0xdddddd, 0.8);
+                    tntBlocks.splice(i, 1);
+                } else if (!t.isTntRun) {
+                    t.mesh.material.color.setHex((Math.floor(time / 200) % 2 === 0) ? 0xffffff : 0xff3333); 
+                } else {
+                    let ratio = (time - t.start) / t.timer; t.mesh.material.color.setRGB(1.0, 1.0 - ratio, 0); 
+                }
+            }
+
+            prevTime = time; renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+    </script>
+</body>
+</html>

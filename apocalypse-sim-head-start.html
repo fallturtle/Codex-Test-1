@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Apocalyptic Survival Base</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #87CEEB; /* Sky blue */
+            font-family: 'Courier New', Courier, monospace;
+            user-select: none;
+        }
+        #gameCanvas {
+            display: block;
+        }
+        /* Crosshair */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 10px;
+            height: 10px;
+            background-color: rgba(255, 255, 255, 0.8);
+            border: 1px solid black;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+        /* Survival HUD */
+        #hud {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: white;
+            text-shadow: 1px 1px 2px black;
+        }
+        .stat-bar {
+            width: 200px;
+            height: 15px;
+            background-color: rgba(0, 0, 0, 0.5);
+            border: 2px solid #333;
+            margin-bottom: 5px;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+        .stat-fill {
+            height: 100%;
+            width: 100%;
+            transition: width 0.2s;
+        }
+        #hp-fill { background-color: #ff4444; }
+        #hunger-fill { background-color: #ffaa00; }
+        #thirst-fill { background-color: #44aaff; }
+        
+        #instructions {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: white;
+            text-shadow: 1px 1px 2px black;
+            text-align: right;
+            background: rgba(0,0,0,0.5);
+            padding: 10px;
+            border-radius: 8px;
+        }
+        /* Pause/Start Menu */
+        #blocker {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 24px;
+            cursor: pointer;
+            z-index: 10;
+        }
+    </style>
+    <!-- Import Three.js for 3D Graphics -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="blocker">
+        <div>
+            <h1>Wasteland Survival</h1>
+            <p>Click to start exploring.</p>
+            <p style="font-size: 16px; color: #aaa;">WASD to move | Mouse to look | Space to jump | Shift/C to Crouch | R to Sprint<br>Left Click to Attack/Break | Right Click to Build</p>
+        </div>
+    </div>
+
+    <div id="crosshair"></div>
+    
+    <div id="instructions">
+        Day: <span id="day-counter">1</span><br>
+        Time: <span id="time-display">08:00</span>
+    </div>
+
+    <div id="hud">
+        Health
+        <div class="stat-bar"><div id="hp-fill" class="stat-fill"></div></div>
+        Hunger
+        <div class="stat-bar"><div id="hunger-fill" class="stat-fill"></div></div>
+        Thirst
+        <div class="stat-bar"><div id="thirst-fill" class="stat-fill"></div></div>
+    </div>
+
+    <script>
+        // --- GAME VARIABLES ---
+        let scene, camera, renderer;
+        let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+        let canJump = false, isCrouching = false, isSprinting = false, isJumping = false;
+        
+        let velocity = new THREE.Vector3();
+        let direction = new THREE.Vector3();
+        const clock = new THREE.Clock();
+        
+        // Player State
+        let playerPos = new THREE.Vector3(0, 0, 0); // Position of player's feet
+        let currentCamHeight = 1.6; // Meters
+        const playerBox = new THREE.Box3(); // Bounding box for collisions
+        
+        // World Objects
+        const collisionBlocks = []; // Solid objects you can't walk through
+        const raycastTargets = [];  // Objects you can look at/build off of (includes floor)
+        const zombies = [];
+        
+        // Survival Stats
+        let playerStats = { hp: 100, hunger: 100, thirst: 100 };
+        let timeOfDay = 8; // Starts at 8am
+        let dayCount = 1;
+        let directionalLight; // Sun
+
+        init();
+        animate();
+
+        function init() {
+            // 1. Setup Scene and Camera
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            scene.fog = new THREE.Fog(0x87CEEB, 0, 150);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+
+            // 2. Setup Lighting (Day/Night cycle prep)
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+            scene.add(ambientLight);
+
+            directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(50, 100, 50);
+            directionalLight.castShadow = true;
+            scene.add(directionalLight);
+
+            // 3. Setup World (Ground)
+            const floorGeometry = new THREE.PlaneGeometry(500, 500, 50, 50);
+            floorGeometry.rotateX(-Math.PI / 2);
+            const floorMaterial = new THREE.MeshLambertMaterial({ color: 0x3d5e3a });
+            const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+            floor.receiveShadow = true;
+            scene.add(floor);
+            raycastTargets.push(floor); // So we can build on the ground
+
+            // Generate Scenery Blocks (1x1x1)
+            const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+            const boxMat = new THREE.MeshLambertMaterial({ color: 0x5c544b });
+            for (let i = 0; i < 50; i++) {
+                const box = new THREE.Mesh(boxGeo, boxMat);
+                // Snap to grid (1m scale)
+                box.position.x = Math.floor(Math.random() * 40 - 20) + 0.5;
+                box.position.y = 0.5; // Sitting exactly on ground
+                box.position.z = Math.floor(Math.random() * 40 - 20) + 0.5;
+                box.castShadow = true;
+                box.receiveShadow = true;
+                
+                // Add collision data
+                box.updateMatrixWorld();
+                box.boundingBox = new THREE.Box3().setFromObject(box);
+                
+                scene.add(box);
+                collisionBlocks.push(box);
+                raycastTargets.push(box);
+            }
+
+            // Spawn initial Zombies
+            for(let i=0; i < 5; i++) { spawnZombie(); }
+
+            // 4. Setup Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            document.body.appendChild(renderer.domElement);
+
+            // 5. Setup Controls (PointerLock)
+            const blocker = document.getElementById('blocker');
+            blocker.addEventListener('click', function () {
+                document.body.requestPointerLock();
+            });
+
+            document.addEventListener('pointerlockchange', function () {
+                blocker.style.display = (document.pointerLockElement === document.body) ? 'none' : 'flex';
+            });
+
+            document.addEventListener('mousemove', onMouseMove, false);
+            document.addEventListener('keydown', onKeyDown, false);
+            document.addEventListener('keyup', onKeyUp, false);
+            document.addEventListener('mousedown', onMouseClick, false);
+            document.addEventListener('contextmenu', event => event.preventDefault()); // Stop right-click menu
+            window.addEventListener('resize', onWindowResize, false);
+        }
+
+        // --- INPUT HANDLING ---
+        const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+        function onMouseMove(event) {
+            if (document.pointerLockElement !== document.body) return;
+            const movementX = event.movementX || 0;
+            const movementY = event.movementY || 0;
+
+            euler.setFromQuaternion(camera.quaternion);
+            euler.y -= movementX * 0.002;
+            euler.x -= movementY * 0.002;
+            euler.x = Math.max(-Math.PI/2, Math.min(Math.PI/2, euler.x));
+            camera.quaternion.setFromEuler(euler);
+        }
+
+        function onKeyDown(event) {
+            switch (event.code) {
+                case 'ArrowUp': case 'KeyW': moveForward = true; break;
+                case 'ArrowLeft': case 'KeyA': moveLeft = true; break;
+                case 'ArrowDown': case 'KeyS': moveBackward = true; break;
+                case 'ArrowRight': case 'KeyD': moveRight = true; break;
+                case 'Space': isJumping = true; break;
+                case 'ShiftLeft': case 'KeyC': isCrouching = true; break;
+                case 'KeyR': isSprinting = true; break;
+            }
+        }
+
+        function onKeyUp(event) {
+            switch (event.code) {
+                case 'ArrowUp': case 'KeyW': moveForward = false; break;
+                case 'ArrowLeft': case 'KeyA': moveLeft = false; break;
+                case 'ArrowDown': case 'KeyS': moveBackward = false; break;
+                case 'ArrowRight': case 'KeyD': moveRight = false; break;
+                case 'Space': isJumping = false; break;
+                case 'ShiftLeft': case 'KeyC': isCrouching = false; break;
+                case 'KeyR': isSprinting = false; break;
+            }
+        }
+
+        // --- BUILDING & ATTACKING ---
+        const raycaster = new THREE.Raycaster();
+        function onMouseClick(event) {
+            if (document.pointerLockElement !== document.body) return;
+
+            raycaster.setFromCamera(new THREE.Vector2(0,0), camera);
+
+            if (event.button === 2) { // Right Click - Place Block
+                const intersects = raycaster.intersectObjects(raycastTargets);
+
+                if (intersects.length > 0) {
+                    const intersect = intersects[0];
+                    if (intersect.distance < 6) { // Build range
+                        const blockGeo = new THREE.BoxGeometry(1, 1, 1);
+                        const blockMat = new THREE.MeshLambertMaterial({ color: 0x8B4513 }); 
+                        const voxel = new THREE.Mesh(blockGeo, blockMat);
+                        
+                        // Place exactly adjacent to surface normal
+                        voxel.position.copy(intersect.point).add(intersect.face.normal.clone().multiplyScalar(0.5));
+                        
+                        // Snap to 1x1x1 grid
+                        voxel.position.floor().addScalar(0.5);
+                        
+                        voxel.castShadow = true;
+                        voxel.receiveShadow = true;
+                        
+                        // Generate collision box for new block
+                        voxel.updateMatrixWorld();
+                        voxel.boundingBox = new THREE.Box3().setFromObject(voxel);
+                        
+                        scene.add(voxel);
+                        collisionBlocks.push(voxel);
+                        raycastTargets.push(voxel);
+                    }
+                }
+            } else if (event.button === 0) { // Left Click - Attack / Break
+                // Raycast against breakable blocks and zombies
+                const attackTargets = [...collisionBlocks, ...zombies];
+                const attackIntersects = raycaster.intersectObjects(attackTargets);
+
+                if (attackIntersects.length > 0) {
+                    const hit = attackIntersects[0];
+                    if (hit.distance < 6) { // Reach range
+                        const obj = hit.object;
+
+                        if (zombies.includes(obj)) {
+                            // Kill Zombie
+                            scene.remove(obj);
+                            zombies.splice(zombies.indexOf(obj), 1);
+                            spawnZombie(); // Spawn a new one to keep the horde going
+                        } else if (collisionBlocks.includes(obj)) {
+                            // Break Block
+                            scene.remove(obj);
+                            collisionBlocks.splice(collisionBlocks.indexOf(obj), 1);
+                            raycastTargets.splice(raycastTargets.indexOf(obj), 1);
+                        }
+                    }
+                }
+            }
+        }
+
+        function spawnZombie() {
+            // Zombies are 1m wide, 1.8m tall, 1m deep
+            const zGeo = new THREE.BoxGeometry(0.8, 1.8, 0.8);
+            const zMat = new THREE.MeshLambertMaterial({ color: 0xaa2222 }); 
+            const zombie = new THREE.Mesh(zGeo, zMat);
+            zombie.position.set(Math.random() * 40 - 20, 0.9, Math.random() * 40 - 20); // y=0.9 so feet are at 0
+            zombie.castShadow = true;
+            
+            // Add custom collision updating logic to the zombie
+            zombie.boundingBox = new THREE.Box3();
+            zombie.updateBox = function() {
+                this.boundingBox.setFromObject(this);
+            };
+            zombie.updateBox();
+            
+            scene.add(zombie);
+            zombies.push(zombie);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- COLLISIONS UTILITY ---
+        function checkCollisions(box) {
+            for (let i = 0; i < collisionBlocks.length; i++) {
+                if (box.intersectsBox(collisionBlocks[i].boundingBox)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function updatePlayerBox() {
+            const radius = 0.3; // Player width
+            const height = isCrouching ? 0.9 : 1.7; // Collision height
+            playerBox.min.set(playerPos.x - radius, playerPos.y, playerPos.z - radius);
+            playerBox.max.set(playerPos.x + radius, playerPos.y + height, playerPos.z + radius);
+        }
+        
+        // Checks if there is a block underneath the player's potential new position
+        function hasGroundBelow(px, py, pz) {
+            if (py <= 0.05) return true; // Base floor is always safe
+            
+            const testBox = new THREE.Box3();
+            const radius = 0.3; // matches player width
+            // Check a thin sliver of space directly below the player
+            testBox.min.set(px - radius, py - 0.2, pz - radius);
+            testBox.max.set(px + radius, py - 0.01, pz + radius); // strictly below the feet
+            
+            for (let i = 0; i < collisionBlocks.length; i++) {
+                if (testBox.intersectsBox(collisionBlocks[i].boundingBox)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // --- GAME LOOP & SURVIVAL LOGIC ---
+        function updateSurvivalSystems(delta) {
+            timeOfDay += delta * 0.1;
+            if(timeOfDay >= 24) { timeOfDay = 0; dayCount++; }
+            
+            const hours = Math.floor(timeOfDay).toString().padStart(2, '0');
+            const mins = Math.floor((timeOfDay % 1) * 60).toString().padStart(2, '0');
+            document.getElementById('time-display').innerText = `${hours}:${mins}`;
+            document.getElementById('day-counter').innerText = dayCount;
+
+            const sunAngle = ((timeOfDay - 6) / 24) * Math.PI * 2;
+            directionalLight.position.x = Math.cos(sunAngle) * 100;
+            directionalLight.position.y = Math.sin(sunAngle) * 100;
+
+            if (directionalLight.position.y < 0) {
+                scene.background.setHex(0x0a0a1a); scene.fog.color.setHex(0x0a0a1a);
+                directionalLight.intensity = 0; 
+            } else {
+                scene.background.setHex(0x87CEEB); scene.fog.color.setHex(0x87CEEB);
+                directionalLight.intensity = 0.8;
+            }
+
+            playerStats.hunger -= delta * 0.1;
+            playerStats.thirst -= delta * 0.15;
+            if(playerStats.hunger <= 0 || playerStats.thirst <= 0) playerStats.hp -= delta * 0.5;
+
+            document.getElementById('hp-fill').style.width = Math.max(0, playerStats.hp) + '%';
+            document.getElementById('hunger-fill').style.width = Math.max(0, playerStats.hunger) + '%';
+            document.getElementById('thirst-fill').style.width = Math.max(0, playerStats.thirst) + '%';
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+
+            if (document.pointerLockElement === document.body) {
+                // 1. Friction & Gravity
+                velocity.x -= velocity.x * 10.0 * delta;
+                velocity.z -= velocity.z * 10.0 * delta;
+                velocity.y -= 25.0 * delta; // Gravity
+
+                direction.z = Number(moveForward) - Number(moveBackward);
+                direction.x = Number(moveRight) - Number(moveLeft);
+                direction.normalize();
+
+                // Get precise forward and right vectors based on camera
+                const camRight = new THREE.Vector3();
+                camRight.setFromMatrixColumn(camera.matrix, 0); 
+                
+                const camForward = new THREE.Vector3();
+                camForward.crossVectors(camera.up, camRight); 
+
+                // Speed calculation
+                let moveSpeed = 35.0; // Default walk
+                if (isCrouching) moveSpeed = 15.0;
+                else if (isSprinting) moveSpeed = 65.0;
+
+                if (moveForward || moveBackward) velocity.addScaledVector(camForward, direction.z * moveSpeed * delta);
+                if (moveLeft || moveRight) velocity.addScaledVector(camRight, direction.x * moveSpeed * delta);
+
+                // --- APPLY COLLISION DETECTION (X, Z, Y separated for sliding) ---
+                
+                // X-Axis Move
+                const oldX = playerPos.x;
+                playerPos.x += velocity.x * delta;
+                updatePlayerBox();
+                // Block if hitting a wall, OR if crouching over an edge
+                if (checkCollisions(playerBox) || (isCrouching && canJump && !hasGroundBelow(playerPos.x, playerPos.y, playerPos.z))) {
+                    playerPos.x = oldX; // revert X
+                    velocity.x = 0;
+                }
+
+                // Z-Axis Move
+                const oldZ = playerPos.z;
+                playerPos.z += velocity.z * delta;
+                updatePlayerBox();
+                // Block if hitting a wall, OR if crouching over an edge
+                if (checkCollisions(playerBox) || (isCrouching && canJump && !hasGroundBelow(playerPos.x, playerPos.y, playerPos.z))) {
+                    playerPos.z = oldZ; // revert Z
+                    velocity.z = 0;
+                }
+
+                // Y-Axis Move (Jumping/Falling)
+                playerPos.y += velocity.y * delta;
+                updatePlayerBox();
+                if (checkCollisions(playerBox) || playerPos.y <= 0) {
+                    playerPos.y -= velocity.y * delta; // revert Y
+                    
+                    // Snap strictly to floor if hitting it
+                    if (playerPos.y <= 0) {
+                        playerPos.y = 0;
+                    }
+                    velocity.y = 0;
+                }
+                
+                // Reliably check if player is grounded to allow jumping without flickering
+                if (hasGroundBelow(playerPos.x, playerPos.y, playerPos.z) && velocity.y <= 0) {
+                    canJump = true;
+                    // Apply continuous jump if spacebar is held
+                    if (isJumping) {
+                        velocity.y = 8;
+                        canJump = false;
+                    }
+                } else {
+                    canJump = false;
+                }
+
+                // Smooth Camera Height for Crouching
+                const targetCamHeight = isCrouching ? 0.8 : 1.6;
+                currentCamHeight += (targetCamHeight - currentCamHeight) * 15 * delta;
+                
+                // Bind Camera to Physics Player Pos
+                camera.position.set(playerPos.x, playerPos.y + currentCamHeight, playerPos.z);
+
+                updateSurvivalSystems(delta);
+                
+                // 2. Zombie AI (with block collision)
+                zombies.forEach(zombie => {
+                    const zDir = new THREE.Vector3();
+                    zDir.subVectors(camera.position, zombie.position).normalize();
+                    zDir.y = 0; 
+                    
+                    const zSpeed = 2.0;
+
+                    // Move Zombie X
+                    const oldZX = zombie.position.x;
+                    zombie.position.x += zDir.x * zSpeed * delta;
+                    zombie.updateBox();
+                    if(checkCollisions(zombie.boundingBox)) zombie.position.x = oldZX;
+
+                    // Move Zombie Z
+                    const oldZZ = zombie.position.z;
+                    zombie.position.z += zDir.z * zSpeed * delta;
+                    zombie.updateBox();
+                    if(checkCollisions(zombie.boundingBox)) zombie.position.z = oldZZ;
+                    
+                    zombie.lookAt(camera.position.x, zombie.position.y, camera.position.z);
+                    
+                    if (zombie.position.distanceTo(camera.position) < 1.5) {
+                        playerStats.hp -= 10 * delta; // Bites player
+                    }
+                });
+            }
+
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
